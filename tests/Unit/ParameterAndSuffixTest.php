@@ -133,6 +133,24 @@ test('createSuffix generates deterministic ProcessWire-compatible suffixes', fun
 		->and(invokeInterventionProtected($module, 'resolveSharpenAmount', [['sharpening' => 'medium']]))->toBe(20)
 		->and(invokeInterventionProtected($module, 'resolveSharpenAmount', [['sharpening' => 'strong', 'sharpen' => 35]]))->toBe(35)
 		->and(invokeInterventionProtected($module, 'resolveSharpenAmount', [['sharpening' => 'none']]))->toBe(0);
+
+	// Round-4: Alignment enum cropping differentiates suffixes cleanly without cache collision
+	$topAlignSuffix = invokeInterventionProtected($module, 'createSuffix', [[
+		'width' => 400,
+		'height' => 300,
+		'options' => [
+			'cropping' => \Intervention\Image\Alignment::TOP,
+		],
+	]]);
+	$bottomAlignSuffix = invokeInterventionProtected($module, 'createSuffix', [[
+		'width' => 400,
+		'height' => 300,
+		'options' => [
+			'cropping' => \Intervention\Image\Alignment::BOTTOM,
+		],
+	]]);
+	expect($topAlignSuffix)->toBe('.400x300-top')
+		->and($bottomAlignSuffix)->toBe('.400x300-bottom');
 });
 
 test('isDriverHealthy validates Vips, Imagick, and GD drivers safely', function (): void {
@@ -148,8 +166,8 @@ test('isDriverHealthy validates Vips, Imagick, and GD drivers safely', function 
 		->and($vipsHealthy)->toBeBool()
 		->and($gdHealthy || $imagickHealthy || $vipsHealthy)->toBeTrue();
 
-	$wrapper = new \ProcessWire\InputfieldWrapper();
-	$module->getModuleConfigInputfields($wrapper);
+	$wrapper = wire('modules')->getModuleConfigInputfields('InterventionImage');
+	expect($wrapper)->not->toBeNull();
 	/** @var \ProcessWire\InputfieldRadios|null $driverField */
 	$driverField = $wrapper->getChildByName('driver');
 	expect($driverField)->not->toBeNull();
@@ -188,8 +206,9 @@ test('resolveTargetHash computes perceptual hashes across strategies and compare
 	/** @var InterventionImage $module */
 	$module = wire('modules')->get('InterventionImage');
 
-	$tmpFileA = sys_get_temp_dir() . '/pw_intervention_hash_a_' . uniqid() . '.png';
-	$tmpFileB = sys_get_temp_dir() . '/pw_intervention_hash_b_' . uniqid() . '.jpg';
+	$cacheBase = rtrim((string) \ProcessWire\wire()->config->paths->cache, '/\\');
+	$tmpFileA = $cacheBase . '/pw_intervention_hash_a_' . uniqid() . '.png';
+	$tmpFileB = $cacheBase . '/pw_intervention_hash_b_' . uniqid() . '.jpg';
 
 	try {
 		$img = $module->manager()->createImage(64, 64)->fill('336699');

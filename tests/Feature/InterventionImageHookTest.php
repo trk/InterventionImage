@@ -360,3 +360,193 @@ test('handlePageNotFound and processQueueFile enforce path containment, reject t
 	}
 });
 
+test('hookDeleteVariations preserves multi-dot sibling originals and CLI commands enforce --force and demo guards', function (): void {
+	$pw = \ProcessWire\wire();
+	$files = $pw->files;
+	$config = $pw->config;
+	/** @var InterventionImage $module */
+	$module = $pw->modules->get('InterventionImage');
+
+	// 1. Multi-dot sibling original preservation
+	$image = findTestablePageimage();
+	expect($image)->toBeInstanceOf(Pageimage::class);
+	$dir = dirname($image->filename);
+	$base = pathinfo($image->filename, PATHINFO_FILENAME);
+	$siblingOriginal = $dir . '/' . $base . '.v2.jpg';
+	$variationFile = $dir . '/' . $base . '.120x80.webp';
+	$lqipSidecar = $dir . '/' . $base . '.lqip.webp';
+
+	try {
+		copy($image->filename, $siblingOriginal);
+		file_put_contents($variationFile, 'var');
+		file_put_contents($lqipSidecar, 'lqip');
+
+		$event = new \ProcessWire\HookEvent(['object' => $image]);
+		$pw->wire($event);
+		$module->hookDeleteVariations($event);
+
+		expect(file_exists($variationFile))->toBeFalse()
+			->and(file_exists($lqipSidecar))->toBeFalse()
+			->and(file_exists($siblingOriginal))->toBeTrue();
+	} finally {
+		if (file_exists($siblingOriginal)) {
+			@unlink($siblingOriginal);
+		}
+	}
+
+	// 2. CLI image:clear and image:queue --clear require --force in --json mode and honor $config->demo
+	$clearCmd = new \Totoglu\InterventionImage\Commands\ImageClearCommand();
+	$out1 = new \Symfony\Component\Console\Output\BufferedOutput();
+	$code1 = $clearCmd->run(new \Symfony\Component\Console\Input\ArrayInput(['--json' => true]), $out1);
+	$json1 = json_decode($out1->fetch(), true);
+	expect($code1)->toBe(1)
+		->and($json1['ok'])->toBeFalse()
+		->and($json1['error']['code'])->toBe('CONFIRMATION_REQUIRED');
+
+	$queueCmd = new \Totoglu\InterventionImage\Commands\ImageQueueCommand();
+	$out2 = new \Symfony\Component\Console\Output\BufferedOutput();
+	$code2 = $queueCmd->run(new \Symfony\Component\Console\Input\ArrayInput(['--clear' => true, '--json' => true]), $out2);
+	$json2 = json_decode($out2->fetch(), true);
+	expect($code2)->toBe(1)
+		->and($json2['ok'])->toBeFalse()
+		->and($json2['error']['code'])->toBe('CONFIRMATION_REQUIRED');
+
+	$prevDemo = $config->demo;
+	$config->demo = true;
+	try {
+		$out3 = new \Symfony\Component\Console\Output\BufferedOutput();
+		$code3 = $clearCmd->run(new \Symfony\Component\Console\Input\ArrayInput(['--force' => true, '--json' => true]), $out3);
+		$json3 = json_decode($out3->fetch(), true);
+		expect($code3)->toBe(1)
+			->and($json3['ok'])->toBeFalse()
+			->and($json3['error']['code'])->toBe('DEMO_MODE');
+	} finally {
+		$config->demo = $prevDemo;
+	}
+
+	// 3. handlePageNotFound rejects secured-prefix directories ('-' and '.') even when global $config->pagefileSecure is false
+	$prevSecure = $config->pagefileSecure;
+	$config->pagefileSecure = false;
+	try {
+		foreach (['-999998', '.999998'] as $secDirName) {
+			$secDir = rtrim((string) $config->paths->files, '/') . '/' . $secDirName . '/';
+			$files->mkdir($secDir, true);
+			$secQueue = $secDir . 'private.100x100.webp.queue';
+			file_put_contents($secQueue, json_encode(['source' => 'assets/files/1/x.jpg', 'width' => 100, 'height' => 100]));
+			try {
+				$ev = new \ProcessWire\HookEvent([
+					'object' => wire('process'),
+					'arguments' => [null, $config->urls->files . $secDirName . '/private.100x100.webp'],
+				]);
+				$pw->wire($ev);
+				$module->handlePageNotFound($ev);
+				expect($ev->replace)->toBeFalse()
+					->and(file_exists($secQueue))->toBeTrue();
+			} finally {
+				@unlink($secQueue);
+				@rmdir($secDir);
+			}
+		}
+	} finally {
+		$config->pagefileSecure = $prevSecure;
+	}
+
+	// 4. resolveTargetDirectory('/') resolves the home page cleanly
+	$homeDir = $module->resolveTargetDirectory('/');
+	expect($homeDir)->toBe(rtrim($pw->pages->get(1)->filesManager()->path(), '/\\'));
+
+	// 5. Round-3: isSvg() inspects non-raster MIME files with positional (0, 512) without PHP 8 TypeError
+	$tmpSvgPng = rtrim((string) $config->paths->files, '/') . '/_round3_svg_probe_' . uniqid('', true) . '.png';
+	file_put_contents($tmpSvgPng, '<!-- comment padding --><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>');
+	try {
+		$isSvgRef = new \ReflectionMethod($module, 'isSvg');
+		expect($isSvgRef->invoke($module, $tmpSvgPng))->toBeTrue();
+	} finally {
+		@unlink($tmpSvgPng);
+	}
+
+	// 6. Round-3: ImageQueueCommand rejects conflicting --status and --clear options
+	$queueCmdConflict = new \Totoglu\InterventionImage\Commands\ImageQueueCommand();
+	$conflictOut = new \Symfony\Component\Console\Output\BufferedOutput();
+	$conflictCode = $queueCmdConflict->run(
+		new \Symfony\Component\Console\Input\ArrayInput(['--status' => true, '--clear' => true, '--json' => true]),
+		$conflictOut
+	);
+	$conflictJson = json_decode($conflictOut->fetch(), true);
+	expect($conflictCode)->toBe(1)
+		->and($conflictJson['ok'])->toBeFalse()
+		->and($conflictJson['error']['code'])->toBe('INVALID_OPTIONS');
+
+	// 7. Round-3: processQueueFile() rejects non-raster destination extension & ___uninstall() removes orphaned sidecars
+	$sidecarDir = rtrim((string) $config->paths->files, '/') . '/999997/';
+	$files->mkdir($sidecarDir, true);
+	$badExtQueue = $sidecarDir . 'evil.php.queue';
+	$orphanLqip = $sidecarDir . 'sample.lqip.webp';
+	$orphanColors = $sidecarDir . 'sample.colors.json';
+	$orphanHashes = $sidecarDir . 'sample.hashes.json';
+	file_put_contents($badExtQueue, json_encode(['source' => 'assets/files/999997/source.jpg', 'width' => 10, 'height' => 10]));
+	file_put_contents($orphanLqip, 'fake-lqip');
+	file_put_contents($orphanColors, '{}');
+	file_put_contents($orphanHashes, '{}');
+	try {
+		expect($module->processQueueFile($badExtQueue))->toBeNull()
+			->and(file_exists($badExtQueue))->toBeFalse();
+
+		$module->___uninstall();
+		expect(file_exists($orphanLqip))->toBeFalse()
+			->and(file_exists($orphanColors))->toBeFalse()
+			->and(file_exists($orphanHashes))->toBeFalse();
+	} finally {
+		foreach ([$badExtQueue, $orphanLqip, $orphanColors, $orphanHashes] as $cleanupFile) {
+			if (file_exists($cleanupFile)) {
+				unlink($cleanupFile);
+			}
+		}
+		if (is_dir($sidecarDir)) {
+			rmdir($sidecarDir);
+		}
+	}
+
+	// 8. Round-4/5: resolveParameters() disables delayed for ModifierInterface class-strings & normalizes Direction/Alignment enums;
+	//    create() applies zero-arg GrayscaleModifier and skips required-arg PixelateModifier; handlePageNotFound() does not throw WireException on normal Page
+	$testImg = findTestablePageimage();
+	if ($testImg !== null) {
+		$resolveRef = new \ReflectionMethod($module, 'resolveParameters');
+		$resolved = $resolveRef->invoke($module, $testImg, 200, 150, [
+			'delayed' => true,
+			'flip' => \Intervention\Image\Direction::VERTICAL,
+			'cropping' => \Intervention\Image\Alignment::TOP,
+			'modifiers' => [\Intervention\Image\Modifiers\GrayscaleModifier::class],
+		]);
+		expect($resolved['options']['delayed'])->toBeFalse()
+			->and($resolved['options']['flip'])->toBe('v')
+			->and($resolved['options']['cropping'])->toBe('top');
+
+		$tmpOut = rtrim((string) $config->paths->files, '/') . '/_round4_mod_test_' . uniqid('', true) . '.webp';
+		try {
+			$encoded = $module->create($testImg->filename, $tmpOut, 64, 64, [
+				'modifiers' => [
+					\Intervention\Image\Modifiers\GrayscaleModifier::class,
+					\Intervention\Image\Modifiers\PixelateModifier::class,
+				],
+			]);
+			expect($encoded)->toBeInstanceOf(\Intervention\Image\Interfaces\EncodedImageInterface::class)
+				->and(file_exists($tmpOut))->toBeTrue();
+		} finally {
+			if (file_exists($tmpOut)) {
+				unlink($tmpOut);
+			}
+		}
+	}
+
+	// Positive-path handlePageNotFound() on normal public page (id=1) must not throw WireException via Wire::__call('getForPageRoot')
+	$normalPageEv = new \ProcessWire\HookEvent([
+		'object' => wire('process'),
+		'arguments' => [null, $config->urls->files . '1/nonexistent_round5_probe.100x100.webp'],
+	]);
+	$pw->wire($normalPageEv);
+	$module->handlePageNotFound($normalPageEv);
+	expect($normalPageEv->replace)->toBeFalse();
+});
+
+
