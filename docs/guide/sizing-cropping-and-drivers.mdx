@@ -1,0 +1,77 @@
+---
+title: Sizing, Cropping & Drivers
+description: Generate WebP and AVIF variations with focal-point cropping, contain letterboxing, watermarks, image filters, custom Intervention Image v4.4 modifiers, and Vips/Imagick/GD drivers.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import NextSteps from '../../../components/NextSteps.astro';
+
+`InterventionImage` extends ProcessWire's `Pageimage` with full Intervention Image v4.4 transformations while honoring ProcessWire's built-in focal point (`focus()`) and zoom coordinates.
+
+## Sizing, Cropping, Contain & Watermarks
+
+```php
+<?php namespace ProcessWire;
+
+/** @var Pageimage $image */
+
+// 1. Named preset (aspectRatio + optional columnWidth fraction)
+$card = $image->size('landscape-1-2', ['format' => 'avif', 'quality' => 82]);
+
+// 2. Explicit dimensions with focal-point crop, trim, and filters
+$styled = $image->size(800, 600, [
+	'format' => 'webp',
+	'quality' => 85,
+	'cropping' => 'center',     // true|'center'|false|'contain'|'north'|'southeast'|'x100y200'|[100, 200]
+	'trim' => 10,               // Trim uniform borders (0..100)
+	'sharpening' => 'medium',   // 'none'|'soft'|'medium'|'strong' (or numeric 'sharpen' => 0..100)
+	'blur' => 0,                // Gaussian blur (0..100)
+	'brightness' => 5,          // -100..100
+	'contrast' => 5,            // -100..100
+	'gamma' => 1.0,             // 0.1..10.0
+	'colorize' => [0, 0, 0],    // RGB shift (-100..100)
+	'grayscale' => false,
+	'invert' => false,
+	'pixelate' => 0,
+	'reduceColors' => 0,        // 1..256
+]);
+
+// 3. Explicit rectangular crop (x, y, width, height)
+$cropped = $image->crop(100, 50, 600, 400, ['format' => 'webp']);
+
+// 4. Letterbox contain with hex background fill
+$contained = $image->contain(800, 600, 'ffffff');
+
+// 5. Composite a watermark Pageimage (position, opacity, offsetX, offsetY, maxWidth, maxHeight)
+$watermarked = $image->watermark($logoPageimage, 'bottom-right', 60, 20, 20, 1200, 800);
+```
+
+## Custom Intervention Image v4.4 Modifiers
+
+Pass any `Intervention\Image\Interfaces\ModifierInterface` instance or typed closure via `'modifiers'` when you need specialized pixel pipelines:
+
+```php
+use Intervention\Image\Interfaces\ImageInterface;
+
+$custom = $image->size(1200, 800, [
+	'format' => 'webp',
+	'modifiers' => [
+		static fn (ImageInterface $img): ImageInterface => $img->sharpen(15),
+	],
+]);
+```
+
+## Accessing the Underlying `ImageManager`
+
+For advanced one-off operations outside `Pageimage::size()`, call `$modules->get('InterventionImage')->manager()` to obtain the active `Intervention\Image\ImageManager` bound to the healthiest detected driver (`vips`, `imagick`, or `gd`).
+
+<Aside type="tip" title="Driver Selection Priority">
+  Keep `driver` set to `'auto'` so production servers with `libvips` automatically get C-speed low-memory encoding while local development laptops fall back cleanly to `imagick` or `gd`.
+</Aside>
+
+<NextSteps
+  items={[
+    { title: 'Responsive Picture, LQIP & Queue', href: '/intervention-image/responsive-lqip-and-queue/', description: 'Emit complete <picture> tags, Base64 LQIP placeholders, and batch .queue renders.' },
+    { title: 'Color Analysis & Perceptual Hashing', href: '/intervention-image/colors-and-perceptual-hashing/', description: 'Extract palettes and detect duplicate images.' },
+  ]}
+/>

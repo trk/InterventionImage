@@ -1,0 +1,65 @@
+---
+title: 5-Minute Quickstart
+description: Render a responsive WebP/AVIF yacht hero <picture>, apply a watermark, extract dominant colors, and compute a perceptual dHash in five minutes.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+import NextSteps from '../../../components/NextSteps.astro';
+
+This quickstart uses the **Aegean Voyages** (`aegeanvoyages.example`) yacht gallery examples from `site/modules/InterventionImage/examples/real-world/`.
+
+## End-to-End Template Usage
+
+<Steps>
+1. **Render a responsive LCP hero `<picture>` in your yacht template:**
+
+   ```php
+   <?php namespace ProcessWire;
+
+   $hero = $page->getUnformatted('images')->first();
+   if ($hero instanceof Pageimage) {
+   	echo $hero->render('landscape', [
+   		'loading' => 'eager',
+   		'isFirst' => true,
+   		'class' => 'yacht-hero__img',
+   	]);
+   }
+   ```
+
+2. **Generate a specific WebP variation with focal-point cropping and sharpening:**
+
+   ```php
+   $card = $hero->size(800, 520, [
+   	'format' => 'webp',
+   	'quality' => 84,
+   	'sharpening' => 'medium',
+   ]);
+   echo $card->url;
+   ```
+
+3. **Extract cached color tokens and perceptual fingerprint:**
+
+   ```php
+   $dominantHex = $hero->dominantColor(true); // '#1e293b'
+   $theme = $hero->colorTheme(true);          // ['vibrant' => ..., 'darkMuted' => ...]
+   $dhash = $hero->imageHash('dhash');        // 16-char hex fingerprint
+   ```
+
+4. **Process any queued variations via CLI:**
+
+   ```bash
+   php vendor/bin/wire image:queue --status --json
+   php vendor/bin/wire image:queue --limit=50 --json
+   ```
+</Steps>
+
+<Aside type="tip" title="Remember Output Formatting in CLI & Hooks">
+  In templates `$page->of()` is `true`, whereas in hooks and CLI commands it is `false`. Using `$page->getUnformatted('images')->first()` works identically in both contexts.
+</Aside>
+
+<NextSteps
+  items={[
+    { title: 'Sizing, Cropping & Drivers', href: '/intervention-image/sizing-cropping-and-drivers/', description: 'Use contain(), crop(), watermark(), image filters, and custom modifiers.' },
+    { title: 'Responsive Picture, LQIP & Queue', href: '/intervention-image/responsive-lqip-and-queue/', description: 'Fine-tune srcset factors, Base64 LQIP placeholders, and .queue batch workers.' },
+  ]}
+/>

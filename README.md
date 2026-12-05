@@ -17,7 +17,7 @@ Install the module dependencies via Composer and enable the module using `vendor
 
 ```bash
 cd site/modules/InterventionImage && composer install
-php vendor/bin/wire module:install InterventionImage
+php vendor/bin/wire module:install --name=InterventionImage
 ```
 
 ## Quick Start
@@ -62,13 +62,13 @@ Configure the module in **Modules > Configure > InterventionImage**:
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | `driver` | `string` | `'auto'` | Image driver selection: `'auto'` (`Vips -> Imagick -> GD` via runtime `checkHealth()`), `'vips'`, `'imagick'`, or `'gd'`. |
-| `options` | `list<string>` | `['delayed', 'lqip', 'lazyload', 'inlineLazyload', 'upscale', 'strip', 'progressive', 'avifAdd', 'webpAdd']` | Feature flags for delayed `.queue` rendering, LQIP generation, fade-in lazyloading, metadata stripping, progressive encoding, and `<picture>` `<source>` tags. |
-| `quality` | `int` | `90` | Default compression quality (`0..100`) for generated variations. |
-| `outputFormat` | `string` | `'original'` | Default variation format: `'original'`, `'webpOnly'`, or `'avifOnly'`. |
-| `breakpoints` | `string` | `540=s\|Small` ... `1200=+l\|Large` | Multiline responsive breakpoints (`value=key\|Label`; prefix `+` marks the default breakpoint). |
-| `aspectRatios` | `string` | `1:1=square`, `16:9=+landscape`, `21:9=wide`, `4:5=portrait` | Multiline aspect ratio presets registered into `$config->imageSizes`. |
-| `columnWidths` | `string` | `'1-1, 1-2, 1-3, 1-4, 2-3, 3-4'` | Grid column fractions combined with aspect ratios (e.g. `landscape-1-2`). |
-| `factors` | `string` | `'0.5, 1, 1.5, 2'` | Scaling multipliers used by `$image->srcset()`. |
+| `options` | `list<string>` | `['delayed', 'lqip', 'lazyload', 'inlineLazyload', 'strip', 'progressive']` | Feature flags for delayed `.queue` rendering, LQIP generation, fade-in lazyloading, metadata stripping, progressive encoding, upscaling, and `<picture>` `<source>` tags (`upscale`, `avifAdd`, `webpAdd` default off). |
+| `quality` | `int` | `80` | Default compression quality (`0..100`) for generated variations. |
+| `outputFormat` | `string` | `'webpOnly'` | Default variation format: `'original'`, `'webpOnly'`, or `'avifOnly'`. |
+| `breakpoints` | `string` | `640=s\|Small`, `960=m\|Medium`, `1200=+l\|Large`, `1600=xl\|Extra Large` | Multiline responsive breakpoints (`value=key\|Label`; prefix `+` marks the default breakpoint). |
+| `aspectRatios` | `string` | `1:1=square`, `16:9=+landscape`, `3:4=portrait` | Multiline aspect ratio presets registered into `$config->imageSizes`. |
+| `columnWidths` | `string` | `'1-1,1-2,1-3,2-3,1-4,3-4,1-5,1-6'` | Grid column fractions combined with aspect ratios (e.g. `landscape-1-2`). |
+| `factors` | `string` | `'0.5,1,1.5,2'` | Scaling multipliers used by `$image->srcset()`. |
 
 ## Hooks & Events
 
@@ -145,17 +145,17 @@ php vendor/bin/wire image:queue --status --page=1024
 php vendor/bin/wire image:queue --limit=50
 php vendor/bin/wire image:queue --limit=50 --page=/products/
 
-# Clear pending .queue files without generating variations
-php vendor/bin/wire image:queue --clear
+# Clear pending .queue files without generating variations (--force required for non-interactive / --json)
+php vendor/bin/wire image:queue --clear --force --json
 
 # Preview or delete variations and sidecar caches (.lqip.webp, .colors.json, .hashes.json, .queue)
-php vendor/bin/wire image:clear --dry-run
-php vendor/bin/wire image:clear --page=1024
-php vendor/bin/wire image:clear --variations-only
-php vendor/bin/wire image:clear --lqip-only
-php vendor/bin/wire image:clear --colors-only
-php vendor/bin/wire image:clear --hashes-only
-php vendor/bin/wire image:clear --queue-only
+php vendor/bin/wire image:clear --dry-run --json
+php vendor/bin/wire image:clear --page=1024 --force
+php vendor/bin/wire image:clear --variations-only --force
+php vendor/bin/wire image:clear --lqip-only --force
+php vendor/bin/wire image:clear --colors-only --force
+php vendor/bin/wire image:clear --hashes-only --force
+php vendor/bin/wire image:clear --queue-only --force
 
 # Run the module's automated Pest test suite
 php vendor/bin/wire test site/modules/InterventionImage/tests

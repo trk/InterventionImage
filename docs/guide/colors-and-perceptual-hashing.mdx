@@ -1,0 +1,71 @@
+---
+title: Color Analysis & Perceptual Hashing
+description: Extract dominant hex colors, palettes, and 6-swatch visual themes, and detect visually similar or duplicate images with dhash, phash, ahash, and bhash.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import NextSteps from '../../../components/NextSteps.astro';
+
+`InterventionImage` ships two visual intelligence engines built directly onto `Pageimage`, both cached in JSON sidecars alongside the original file so repeated template renders incur zero image decoding cost.
+
+## 1. Visual Color Extraction (`{basename}.colors.json`)
+
+```php
+<?php namespace ProcessWire;
+
+/** @var Pageimage $image */
+
+// Dominant hex color (pass true for hex string)
+$dominant = $image->dominantColor(true); // '#1e293b'
+
+// N-color palette array
+$palette = $image->palette(6, true);     // ['#1e293b', '#38bdf8', ...]
+
+// 6-token semantic theme map
+$theme = $image->colorTheme(true);
+// [
+//   'vibrant' => '#0284c7',
+//   'muted' => '#64748b',
+//   'darkVibrant' => '#0369a1',
+//   'darkMuted' => '#1e293b',
+//   'lightVibrant' => '#7dd3fc',
+//   'lightMuted' => '#cbd5e1',
+// ]
+```
+
+## 2. Perceptual Hashing & Duplicate Detection (`{basename}.hashes.json`)
+
+Fingerprint any `Pageimage` using four perceptual algorithms via `Intervention\ImageHash`:
+
+| Strategy | Bit Length | Hex Length | Best For |
+| --- | :---: | :---: | --- |
+| `'dhash'` (default) | 64-bit | 16 hex chars | Fast near-duplicate detection across resizes and JPEG/WebP re-encoding |
+| `'phash'` | 64-bit | 16 hex chars | Robust perceptual matching under minor cropping or gamma changes |
+| `'ahash'` | 64-bit | 16 hex chars | Ultra-fast average luminance comparison |
+| `'bhash'` | 256-bit | 64 hex chars | High-precision block-mean fingerprinting |
+
+```php
+$hash = $image->imageHash('dhash');
+$distance = $image->hashDistance($otherImageOrHex, 'dhash'); // Hamming distance (0 = identical)
+$isDuplicate = $image->isSimilar($otherImageOrHex, 5, 'dhash'); // true when distance <= 5
+```
+
+## Managing Sidecar Caches
+
+Purge color or hash sidecars independently via PHP or CLI without touching your generated WebP/AVIF variations:
+
+```bash
+php vendor/bin/wire image:clear --colors-only --dry-run --json
+php vendor/bin/wire image:clear --hashes-only --force --json
+```
+
+<Aside type="note" title="Automatic Sidecar Cleanup">
+  When an editor deletes an image (`Pagefiles::delete`) or rebuilds variations (`Pageimage::rebuildVariations`), `InterventionImage` automatically deletes `.lqip.webp`, `.colors.json`, `.hashes.json`, and `.queue` sidecars for that file.
+</Aside>
+
+<NextSteps
+  items={[
+    { title: 'PHP API, Hooks & CLI', href: '/intervention-image/api-hooks-and-cli/', description: 'Review every method, hook, CLI command, and troubleshooting tip.' },
+    { title: 'Upgrading & Uninstalling', href: '/intervention-image/uninstalling/', description: 'Safely upgrade or remove InterventionImage.' },
+  ]}
+/>

@@ -1,0 +1,39 @@
+{
+  "slug": "intervention-image",
+  "title": "InterventionImage",
+  "version": "1.2.2",
+  "icon": "seti:image",
+  "qualityGate": "v2",
+  "sidebar": [
+    {
+      "label": "Overview",
+      "items": [
+        { "label": "Introduction", "slug": "intervention-image" },
+        { "label": "Why InterventionImage?", "slug": "intervention-image/why-intervention-image" },
+        { "label": "Core Concepts", "slug": "intervention-image/core-concepts" }
+      ]
+    },
+    {
+      "label": "Get Started",
+      "items": [
+        { "label": "Installation & Requirements", "slug": "intervention-image/installation" },
+        { "label": "5-Minute Quickstart", "slug": "intervention-image/quickstart" },
+        { "label": "Upgrading & Uninstalling", "slug": "intervention-image/uninstalling" }
+      ]
+    },
+    {
+      "label": "Using InterventionImage",
+      "items": [
+        { "label": "Sizing, Cropping & Drivers", "slug": "intervention-image/sizing-cropping-and-drivers" },
+        { "label": "Responsive Picture, LQIP & Queue", "slug": "intervention-image/responsive-lqip-and-queue" },
+        { "label": "Color Analysis & Perceptual Hashing", "slug": "intervention-image/colors-and-perceptual-hashing" }
+      ]
+    },
+    {
+      "label": "Developers & Operations",
+      "items": [
+        { "label": "PHP API, Hooks & CLI", "slug": "intervention-image/api-hooks-and-cli" }
+      ]
+    }
+  ]
+}

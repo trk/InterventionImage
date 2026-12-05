@@ -1,0 +1,46 @@
+---
+title: InterventionImage for ProcessWire
+description: Responsive image variation, WebP and AVIF encoding, Vips/Imagick/GD driver auto-detection, delayed .queue rendering, LQIP placeholders, color extraction, and perceptual image hashing for ProcessWire 3.
+---
+
+import { Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import NextSteps from '../../../components/NextSteps.astro';
+
+**InterventionImage** (`trk/intervention-image`) is a high-performance image processing, responsive `<picture>` rendering, color analysis, and perceptual fingerprinting engine for ProcessWire `Pageimage` assets powered by Intervention Image v4.4.
+
+## What You Can Build With InterventionImage
+
+<CardGrid>
+  <Card title="Vips, Imagick & GD Auto-Probe" icon="rocket">
+    Automatically probes drivers via `DriverInterface::checkHealth()` in `vips -> imagick -> gd` order for fast, low-memory WebP and AVIF variation generation.
+  </Card>
+  <Card title="Responsive Picture, Srcset & LQIP" icon="seti:image">
+    Render complete `<picture>` markup with `render()`, `attrs()`, `srcset()`, aspect-ratio presets, focal-point cropping, Base64 `lqip()` placeholders, and delayed `.queue` rendering.
+  </Card>
+  <Card title="Visual Color Extraction" icon="star">
+    Extract cached `dominantColor()`, multi-swatch `palette()`, and 6-token `colorTheme()` palettes (`vibrant`, `muted`, `darkVibrant`, `darkMuted`, `lightVibrant`, `lightMuted`) stored in `{basename}.colors.json`.
+  </Card>
+  <Card title="Perceptual Hashing & Dedup" icon="magnifier">
+    Fingerprint images with `dhash`, `phash`, `ahash`, or `bhash` via `imageHash()`, compare Hamming distances with `hashDistance()`, and detect near-duplicates with `isSimilar()`.
+  </Card>
+</CardGrid>
+
+## Requirements at a Glance
+
+| Requirement | Minimum Version | Notes |
+| --- | --- | --- |
+| PHP | `8.3+` | Requires `ext-fileinfo` plus at least one driver backend (`ext-ffi` + `libvips`, `ext-imagick`, or `ext-gd`). |
+| ProcessWire | `3.0.271+` | Standalone module (`autoload` on frontend requests) with zero first-party module dependencies. |
+| CLI Tooling | `processwire-console` (optional) | Unlocks `image:queue` and `image:clear` batch commands. |
+
+<Aside type="tip" title="Real-World Example Pack Included">
+  Every responsive hero `<picture>`, gallery watermark, color-theme token, and duplicate detection snippet in this guide follows the **Aegean Voyages** (`aegeanvoyages.example`) yacht gallery examples in `site/modules/InterventionImage/examples/real-world/`.
+</Aside>
+
+<NextSteps
+  items={[
+    { title: 'Why InterventionImage?', href: '/intervention-image/why-intervention-image/', description: 'Compare InterventionImage against ProcessWire default GD sizing.' },
+    { title: 'Core Concepts', href: '/intervention-image/core-concepts/', description: 'Understand driver auto-probe, presets, delayed .queue files, and sidecar caches.' },
+    { title: '5-Minute Quickstart', href: '/intervention-image/quickstart/', description: 'Render a responsive WebP hero, extract its dominant color, and compute a dHash.' },
+  ]}
+/>

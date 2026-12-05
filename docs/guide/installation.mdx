@@ -1,0 +1,81 @@
+---
+title: Installation & Requirements
+description: Install trk/intervention-image, configure Vips/Imagick/GD drivers, and review all 8 module settings.
+---
+
+import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import NextSteps from '../../../components/NextSteps.astro';
+
+## System Requirements
+
+- **PHP:** `8.3` or higher (`ext-fileinfo` required)
+- **ProcessWire:** `3.0.271` or higher
+- **First-Party Module Dependencies:** None (standalone module)
+- **Image Backend (at least one):**
+  - **Vips (`libvips`, recommended):** `ext-ffi` (`ffi.enable=true` for Web/FPM or `ffi.enable=preload` for CLI) + system `libvips` + `intervention/image-driver-vips`
+  - **Imagick:** `ext-imagick`
+  - **GD:** `ext-gd`
+
+## Installing the Module
+
+<Tabs>
+  <TabItem label="Composer (Recommended)">
+    <Steps>
+    1. Require the package and its PHP image dependencies:
+
+       ```bash
+       composer require trk/intervention-image
+       ```
+
+    2. Refresh and install `InterventionImage`:
+
+       ```bash
+       php vendor/bin/wire module:refresh
+       php vendor/bin/wire module:install InterventionImage
+       ```
+    </Steps>
+  </TabItem>
+  <TabItem label="ProcessWire Admin (Modules -> New)">
+    <Steps>
+    1. Ensure `intervention/image` (and optional `intervention/image-driver-vips` / `intervention/imagehash`) is available via your project's Composer `vendor/autoload.php`.
+    2. Log in as a superuser and navigate to **Modules -> New**.
+    3. Use **Add Module from Directory** (enter `InterventionImage`), **Add Module from URL**, or **Add Module from Upload** (ZIP archive).
+    4. Click **Modules -> Refresh**, locate `InterventionImage` under the **Site** tab, and click **Install**.
+    </Steps>
+  </TabItem>
+  <TabItem label="Manual Upload (site/modules/)">
+    <Steps>
+    1. Ensure `intervention/image` is installed in `vendor/autoload.php`.
+    2. Download and extract the release archive into `site/modules/InterventionImage/`.
+    3. Open **Modules -> Refresh** in the ProcessWire admin (or run `php vendor/bin/wire module:refresh`).
+    4. Click **Install** next to `InterventionImage` under **Modules -> Site**.
+    </Steps>
+  </TabItem>
+</Tabs>
+
+After installation, open **Modules -> Configure -> InterventionImage** to choose your driver (`auto`, `vips`, `imagick`, `gd`), default `outputFormat`, quality, and responsive breakpoints.
+
+## All 8 Module Configuration Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `driver` | `'auto'` | `'auto'` (`vips -> imagick -> gd` health probe), `'vips'`, `'imagick'`, or `'gd'`. |
+| `options` | `['delayed', 'lqip', 'lazyload', 'inlineLazyload', 'strip', 'progressive']` | Feature flags controlling delayed `.queue` rendering, LQIP generation, lazyload fade-in, EXIF stripping, progressive encoding, plus optional `upscale`, `avifAdd`, and `webpAdd`. |
+| `quality` | `80` | Default compression quality (`0..100`) for generated variations. |
+| `outputFormat` | `'webpOnly'` | Default variation output format: `'original'`, `'webpOnly'`, or `'avifOnly'`. |
+| `breakpoints` | `640=s\|Small`, `960=m\|Medium`, `1200=+l\|Large`, `1600=xl\|Extra Large` | Multiline breakpoints (`value=key\|Label`; `+` marks the default). |
+| `aspectRatios` | `1:1=square`, `16:9=+landscape`, `3:4=portrait` | Multiline aspect ratios registered into `$config->imageSizes`. |
+| `columnWidths` | `'1-1,1-2,1-3,2-3,1-4,3-4,1-5,1-6'` | Grid column fractions combined with aspect ratios (e.g., `landscape-1-2`). |
+| `factors` | `'0.5,1,1.5,2'` | Scaling multipliers used by `$image->srcset()`. |
+
+<Aside type="caution" title="Using libvips in CLI Workers">
+  When running `php vendor/bin/wire image:queue` under `libvips`, ensure `ffi.enable=true` (or `preload`) is enabled in your CLI `php.ini`, otherwise `InterventionImage` will automatically fall back to `imagick` or `gd`.
+</Aside>
+
+
+<NextSteps
+  items={[
+    { title: '5-Minute Quickstart', href: '/intervention-image/quickstart/', description: 'Render responsive <picture> elements and inspect color tokens.' },
+    { title: 'Sizing, Cropping & Drivers', href: '/intervention-image/sizing-cropping-and-drivers/', description: 'Explore every filter, crop mode, watermark, and custom modifier.' },
+  ]}
+/>

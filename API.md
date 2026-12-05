@@ -85,9 +85,10 @@ $isSimilar = $image->isSimilar($otherImageOrHex, 5, 'dhash');
 
 // 5. Per-page variation and sidecar cleanup
 $cleared = $page->clearImageVariations(['dryRun' => false]);
+$dir = $this->wire()->modules->get('InterventionImage')->resolveTargetDirectory($page);
 ```
 
 ## Notes
 
 - **Driver priority**: When `driver` is set to `auto`, runtime health checks (`DriverInterface::checkHealth()`) probe drivers in `vips -> imagick -> gd` order.
-- **Sidecar files**: Visual analysis and delayed rendering store companion files alongside the original `Pageimage` (`{basename}.lqip.webp`, `{basename}.colors.json`, `{basename}.hashes.json`, `{variation}.queue`). Deleting a `Pagefile` or calling `$image->removeVariations()` automatically removes its sidecar files.
+- **Sidecar files**: Visual analysis and delayed rendering store companion files alongside the original `Pageimage` (`{basename}.lqip.webp`, `{basename}.colors.json`, `{basename}.hashes.json`, `{variation}.queue`). Deleting a `Pagefile` (`Pagefiles::delete`) or rebuilding variations (`Pageimage::rebuildVariations`) automatically removes its sidecar files; for explicit cleanup, call `$page->clearImageVariations()` or `$module->clearVariations()`.

@@ -159,30 +159,29 @@ $stats = $imgEngine->clearVariations(null, ['variations' => true, 'lqip' => true
 $inspection = $imgEngine->inspectQueue($page, 50);
 $queueStats = $imgEngine->processQueue($page, 50);
 
-// Native Pageimage::removeVariations() also deletes .lqip.webp, .colors.json, .hashes.json, and .queue for that image
-$image->removeVariations();
+// Automatic sidecar cleanup fires on Pagefiles::delete and Pageimage::rebuildVariations
 ```
 
 ```bash
 # Process pending .queue variation files in site/assets/files/ (or for a single page)
-php vendor/bin/wire image:queue --status
+php vendor/bin/wire image:queue --status --json
 php vendor/bin/wire image:queue --limit=50
 php vendor/bin/wire image:queue --page=1024
-php vendor/bin/wire image:queue --clear
+php vendor/bin/wire image:queue --clear --force
 
 # Preview or remove generated variations, .lqip.webp, .colors.json, .hashes.json, and .queue files
-php vendor/bin/wire image:clear --dry-run
-php vendor/bin/wire image:clear --page=1024
-php vendor/bin/wire image:clear --variations-only
-php vendor/bin/wire image:clear --lqip-only
-php vendor/bin/wire image:clear --colors-only
-php vendor/bin/wire image:clear --hashes-only
-php vendor/bin/wire image:clear --queue-only
+php vendor/bin/wire image:clear --dry-run --json
+php vendor/bin/wire image:clear --page=1024 --force
+php vendor/bin/wire image:clear --variations-only --force
+php vendor/bin/wire image:clear --lqip-only --force
+php vendor/bin/wire image:clear --colors-only --force
+php vendor/bin/wire image:clear --hashes-only --force
+php vendor/bin/wire image:clear --queue-only --force
 ```
 
 ## Target Patterns & Guardrails
 
-- **Target v4.4 Manager & Image APIs**: Call `decodePath()` / `decode()`, `grayscale()`, `flip()`, `cover()` / `coverDown()`, `contain()` / `containDown()`, `colorAt()`, and `encodeUsingFormat(Format::WEBP, quality: 85)` (replaces legacy v2/v3 `read()`, `make()`, `greyscale()`, `flop()`, `fit()`, `resizeCanvas()`, `pickColor()`).
+- **Target v4.4 Manager & Image APIs**: Call `decodePath()` / `decode()`, `grayscale()`, `flip()`, `cover()` / `coverDown()`, `contain()` / `containDown()`, `colorAt()`, and `encodeUsingFormat(Format::WEBP, quality: 85)`.
 - **Pass integers or registered preset names to `Pageimage::size()`**: Call `$image->size(800, 600, $options)` or `$image->size('landscape', $options)` because ProcessWire's upstream `Pageimage::size()` wrapper resolves string first arguments against `$config->imageSizes`.
 - **Pass pixel coordinates `($x, $y)` first to `Pageimage::crop()`**: Call `$image->crop($x, $y, $width, $height, $options)` for coordinate crops, and `$image->size($width, $height, ['cropping' => 'north'])` for compass-aligned dimension crops.
 - **Delegate responsive markup and color extraction to hooks**: Call `$image->render()`, `$image->attrs()`, `$image->srcset()`, `$image->dominantColor()`, `$image->palette()`, `$image->colorTheme()`, and `$image->imageHash()` so results are cached in sidecar files.

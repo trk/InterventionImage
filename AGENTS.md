@@ -4,7 +4,7 @@ description: "Use when resizing, cropping, containing, watermarking, extracting 
 
 # ProcessWire InterventionImage Module Guidelines
 
-`InterventionImage` replaces ProcessWire's default frontend sizing engine with **Intervention Image v4.4** (`intervention/image: ^4.4`, `intervention/image-driver-vips: ^4.2`, `intervention/imagehash: ^1.0`, `intervention/gif: ^5.0`), providing `Vips` (`libvips`) / `Imagick` / `GD` driver auto-detection (`checkHealth()`), delayed `.queue` rendering, pixel-accurate focal-point + zoom cropping, responsive `<picture>` / `srcset` markup, Base64 LQIP placeholders, `ColorExtractor` palettes, and perceptual hashing (`imageHash`, `hashDistance`, `isSimilar`).
+`InterventionImage` replaces ProcessWire's default frontend sizing engine with **Intervention Image v4.4** (`intervention/image: ^4.4`, `intervention/image-driver-vips: ^4.2`, `intervention/imagehash: ^1.0`), providing `Vips` (`libvips`) / `Imagick` / `GD` driver auto-detection (`checkHealth()`), delayed `.queue` rendering, pixel-accurate focal-point + zoom cropping, responsive `<picture>` / `srcset` markup, Base64 LQIP placeholders, `ColorExtractor` palettes, and perceptual hashing (`imageHash`, `hashDistance`, `isSimilar`).
 
 ## Context Pointers
 
@@ -126,11 +126,10 @@ $hookStats = $page->clearImageVariations(['dryRun' => false]);
 $inspection = $module->inspectQueue($page, 50);  // ['total' => int, 'items' => [...]]
 $queueResult = $module->processQueue($page, 50); // ['processed' => int, 'failed' => int, 'remaining' => int, 'errors' => [...]]
 
-// 3. Pageimage::removeVariations() removes variations + .lqip.webp, .colors.json, .hashes.json, and .queue for that image
-$image->removeVariations();
+// 3. Automatic sidecar cleanup fires on Pagefiles::delete and Pageimage::rebuildVariations
 ```
 
 ### Console CLI Commands (`vendor/bin/wire`)
 
-- `php vendor/bin/wire image:queue [--status] [--limit=50] [--page=<id|path>] [--clear]`: Inspect, process, or clear pending `.queue` sidecar files.
-- `php vendor/bin/wire image:clear [--page=<id|path>] [--variations-only] [--lqip-only] [--colors-only] [--hashes-only] [--queue-only] [--dry-run]`: Delete generated variations and sidecar caches globally or for a single page.
+- `php vendor/bin/wire image:queue [--status] [--limit=50] [--page=<id|path>] [--clear] [--force] [--json]`: Inspect, process, or clear pending `.queue` sidecar files (`--force` required with `--clear` in non-interactive or `--json` mode).
+- `php vendor/bin/wire image:clear [--page=<id|path>] [--variations-only] [--lqip-only] [--colors-only] [--hashes-only] [--queue-only] [--dry-run] [--force] [--json]`: Delete generated variations and sidecar caches globally or for a single page (`--force` required in non-interactive or `--json` mode).

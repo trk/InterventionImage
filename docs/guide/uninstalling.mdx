@@ -1,0 +1,69 @@
+---
+title: Upgrading & Uninstalling
+description: Safely upgrade trk/intervention-image or clear variations and sidecar files before uninstalling.
+---
+
+import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import NextSteps from '../../../components/NextSteps.astro';
+
+`InterventionImage` creates zero custom database tables, zero templates or fields, and zero RBAC permissions. All generated assets live as standard variations and sidecar files inside `site/assets/files/`.
+
+## Upgrading InterventionImage
+
+Always take a database backup (`php vendor/bin/wire db:backup`) before upgrading in production.
+
+<Tabs>
+  <TabItem label="Composer (Recommended)">
+    <Steps>
+    1. Update the package and refresh modules so ProcessWire runs `___upgrade()` automatically:
+
+       ```bash
+       composer update trk/intervention-image
+       php vendor/bin/wire module:refresh
+       ```
+    </Steps>
+  </TabItem>
+  <TabItem label="ProcessWire Admin">
+    <Steps>
+    1. Open **Setup -> Upgrades** (with `ProcessWireUpgrade`) or navigate to **Modules -> New** and use **Add Module from Directory** (`InterventionImage`), **Add Module from URL**, or **Add Module from Upload** (ZIP archive) to replace the module files (ensure `intervention/image` in `vendor/autoload.php` meets the new version requirement).
+    2. Click **Modules -> Refresh** so ProcessWire detects the new version and executes `___upgrade()` automatically.
+    </Steps>
+  </TabItem>
+  <TabItem label="Manual Upload (site/modules/)">
+    <Steps>
+    1. Replace `site/modules/InterventionImage/` with the new release directory (ensure `intervention/image` in `vendor/autoload.php` meets the new version requirement).
+    2. Open **Modules -> Refresh** in the ProcessWire Admin (or run `php vendor/bin/wire module:refresh`) so `___upgrade()` executes cleanly.
+    </Steps>
+  </TabItem>
+</Tabs>
+## Uninstalling InterventionImage
+
+<Steps>
+1. **Remove custom `InterventionImage` calls** (`render()`, `attrs()`, `lqip()`, `dominantColor()`, `palette()`, `colorTheme()`, `imageHash()`, `watermark()`, `contain()`, `clearImageVariations()`) from your `site/templates/`.
+
+2. **Optionally remove sidecar cache files** (`.lqip.webp`, `.colors.json`, `.hashes.json`, `.queue`) before uninstalling:
+
+   ```bash
+   php vendor/bin/wire image:clear --lqip-only --force --json
+   php vendor/bin/wire image:clear --colors-only --force --json
+   php vendor/bin/wire image:clear --hashes-only --force --json
+   php vendor/bin/wire image:clear --queue-only --force --json
+   ```
+
+3. **Uninstall the module** from **Modules -> Site -> InterventionImage -> Uninstall** or via CLI:
+
+   ```bash
+   php vendor/bin/wire module:uninstall InterventionImage
+   ```
+</Steps>
+
+<Aside type="note" title="Original Images Remain Untouched">
+  Uninstalling `InterventionImage` never modifies or deletes your original uploaded `Pageimage` files. ProcessWire automatically resumes using its built-in `ImageSizerEngineGD` for `size()` calls.
+</Aside>
+
+<NextSteps
+  items={[
+    { title: 'Introduction', href: '/intervention-image/', description: 'Return to the InterventionImage overview.' },
+    { title: 'PHP API, Hooks & CLI', href: '/intervention-image/api-hooks-and-cli/', description: 'Review image:clear and image:queue flags.' },
+  ]}
+/>
