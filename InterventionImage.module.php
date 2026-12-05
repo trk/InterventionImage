@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ProcessWire;
 
 use Intervention\Image\Alignment;
+use Intervention\Image\Colors\ColorExtractor;
 use Intervention\Image\Colors\Theme;
 use Intervention\Image\Colors\Themes\VibrantMuted\Theme as VibrantMutedTheme;
 use Intervention\Image\Direction;
@@ -34,7 +35,7 @@ use Intervention\ImageHash\Strategies\PerceptualStrategy;
  * Supports delayed rendering, auto-detection of drivers, pixel-accurate focal-point + zoom cropping,
  * color extraction (dominantColor, palette, colorTheme), and modern formats like WebP/AVIF.
  * 
- * @property array $options
+ * @property list<string> $options
  * @property string $driver
  * @property bool $lqip
  * @property bool $lazyload
@@ -60,10 +61,10 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     /** @var ImageManager|null Intervention image manager instance */
     protected ?ImageManager $intervention = null;
 
-    /** @var array Merged image sizer options from ProcessWire config */
+    /** @var array<string, mixed> Merged image sizer options from ProcessWire config */
     protected array $imageSizeOptions;
 
-    /** @var array Formatted configurations for internal use */
+    /** @var array<string, mixed> Formatted configurations for internal use */
     protected array $formatted = [
         'breakpoint' => [],
         'breakpoints' => [],
@@ -76,7 +77,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     /**
      * Default configurations
      * 
-     * @var array
+     * @var array<string, mixed>
      */
     protected array $defaults = [
         'options' => ['delayed', 'lqip', 'lazyload', 'inlineLazyload', 'strip', 'progressive'],
@@ -90,30 +91,13 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     ];
 
     /**
-     * Module Info
-     * 
-     * @return array
-     */
-    public static function getModuleInfo(): array
-    {
-        return [
-            'title' => __('Intervention Image Engine'),
-            'version' => 122,
-            'summary' => __('Replaces PW sizing with Intervention Image v4.4 (GD, Imagick, libvips) + Delayed Rendering + Perceptual ImageHash.'),
-            'author' => 'Iskender TOTOGLU @trk @ukyo',
-            'href' => 'https://github.com/trk/InterventionImage',
-            'autoload' => true,
-            'singular' => true,
-        ];
-    }
-
-    /**
      * Initialize the module
      */
     public function __construct()
     {
         parent::__construct();
         require_once __DIR__ . '/vendor/autoload.php';
+        $this->wire()->classLoader->addNamespace('Totoglu\\InterventionImage\\Commands', __DIR__ . '/commands');
         foreach ($this->defaults as $key => $value) {
             $this->set($key, $value);
         }
@@ -238,7 +222,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      * @param class-string<DriverInterface> $driverClass
      * @return bool
      */
-    protected function isDriverHealthy(string $driverClass): bool
+    public function isDriverHealthy(string $driverClass): bool
     {
         if (!class_exists($driverClass)) {
             return false;
@@ -258,10 +242,10 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      * Sets up the Intervention Image manager with fail-safe driver detection
      * Intervention Image v4 signature: ImageManager(string|DriverInterface $driver, ...$options)
      * 
-     * @return void
+     * @return ImageManager
      * @throws \Exception
      */
-    protected function setupIntervention(): void
+    protected function setupIntervention(): ImageManager
     {
         $selectedDriver = $this->driver ?: 'auto';
         $driverMap = [
@@ -297,6 +281,8 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             backgroundColor: 'ffffff',
             strip: (bool) $this->strip
         );
+
+        return $this->intervention;
     }
 
     /**
@@ -307,7 +293,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     public function manager(): ImageManager
     {
         if ($this->intervention === null) {
-            $this->setupIntervention();
+            return $this->setupIntervention();
         }
 
         return $this->intervention;
@@ -585,7 +571,8 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
                 $options['insert']['element'] = null;
             }
 
-            $options['insert']['position'] = Alignment::tryCreate((string) $options['insert']['position'])?->value ?? Alignment::TOP_LEFT->value;
+            $insertPos = Alignment::tryCreate((string) $options['insert']['position']);
+            $options['insert']['position'] = $insertPos instanceof Alignment ? $insertPos->value : Alignment::TOP_LEFT->value;
 
             if (!is_int($options['insert']['offset_x'])) {
                 $options['insert']['offset_x'] = 0;
@@ -600,13 +587,16 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
 
         $options = array_merge($this->imageSizeOptions, $options);
 
+        if (($options['flip'] ?? null) instanceof Direction) {
+            $options['flip'] = $options['flip'] === Direction::VERTICAL ? 'v' : 'h';
+        }
+
+        if (($options['cropping'] ?? null) instanceof Alignment) {
+            $options['cropping'] = $options['cropping']->value;
+        }
+
         if (!empty($options['modifiers']) && is_array($options['modifiers'])) {
-            foreach ($options['modifiers'] as $modifier) {
-                if (!is_string($modifier)) {
-                    $options['delayed'] = false;
-                    break;
-                }
-            }
+            $options['delayed'] = false;
         }
 
         $croppingMode = $options['cropping'] ?? true;
@@ -628,19 +618,37 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     }
 
     /**
-     * Checks whether a Pageimage represents an SVG vector file.
+     * Checks whether a Pageimage or file path represents an SVG vector file.
      */
-    protected function isSvg(Pageimage $image): bool
+    protected function isSvg(Pageimage|string $image): bool
     {
-        if (strcasecmp($image->ext, 'svg') === 0) {
+        $filename = $image instanceof Pageimage ? $image->filename : $image;
+        $ext = $image instanceof Pageimage ? $image->ext : pathinfo($image, PATHINFO_EXTENSION);
+
+        if (strcasecmp($ext, 'svg') === 0) {
             return true;
         }
 
-        $imageMime = function_exists('mime_content_type') && is_string($image->filename) && file_exists($image->filename)
-            ? @mime_content_type($image->filename)
+        if (!is_string($filename) || $filename === '' || !is_file($filename)) {
+            return false;
+        }
+
+        $imageMime = function_exists('mime_content_type')
+            ? (string) @mime_content_type($filename)
             : '';
 
-        return $imageMime === 'image/svg+xml';
+        if ($imageMime === 'image/svg+xml' || $imageMime === 'image/svg') {
+            return true;
+        }
+
+        if (!in_array($imageMime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/tiff'], true)) {
+            $head = @file_get_contents($filename, false, null, 0, 512);
+            if (is_string($head) && preg_match('/<svg\b/i', $head) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -812,11 +820,8 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     public function hookSize(HookEvent $event): void
     {
-        /**
-         * @var Config $config
-         * @var Pageimage $image
-         */
         $config = $event->wire()->config;
+        /** @var Pageimage $image */
         $image = $event->object;
 
         if ($this->isSvg($image)) {
@@ -995,7 +1000,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         if (!$isSvg) {
             // AVIF Source
             if ($this->avifAdd && $source->ext !== 'avif') {
-                $avifSrcset = $image->srcset(null, array_merge($srcsetOptions, ['format' => 'avif']));
+                $avifSrcset = (string) $image->__call('srcset', [null, array_merge($srcsetOptions, ['format' => 'avif'])]);
                 if ($avifSrcset !== '') {
                     $sources[] = [
                         'type' => 'image/avif',
@@ -1006,7 +1011,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
 
             // WebP Source
             if ($this->webpAdd && $source->ext !== 'webp') {
-                $webpSrcset = $image->srcset(null, array_merge($srcsetOptions, ['format' => 'webp']));
+                $webpSrcset = (string) $image->__call('srcset', [null, array_merge($srcsetOptions, ['format' => 'webp'])]);
                 if ($webpSrcset !== '') {
                     $sources[] = [
                         'type' => 'image/webp',
@@ -1025,7 +1030,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             $lazyload = (bool) $this->lazyload;
         }
         $first = !empty($options['isFirst']);
-        $srcset = $isSvg ? '' : $image->srcset(null, $srcsetOptions);
+        $srcset = $isSvg ? '' : (string) $image->__call('srcset', [null, $srcsetOptions]);
 
         $attrs = [
             'src' => $source->url,
@@ -1091,11 +1096,12 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         /** @var Pageimage $image */
         $image = $event->object;
 
-        $attrs = $image->attrs(
+        /** @var array<string, mixed> $attrs */
+        $attrs = $image->__call('attrs', [
             $event->arguments(0),
             $event->arguments(1),
-            $event->arguments(2)
-        );
+            $event->arguments(2),
+        ]);
 
         $sources = $attrs['sources'] ?? [];
         unset($attrs['sources']);
@@ -1134,10 +1140,6 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             return;
         }
 
-        /**
-         * @var Config $config
-         * @var WireFileTools $files
-         */
         $config = $event->wire()->config;
         $files = $event->wire()->files;
 
@@ -1179,8 +1181,11 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             return;
         }
 
-        $secureActive = (bool) $config->pagefileSecure;
-        $securePrefix = (string) ($config->pagefileSecurePathPrefix ?: '-');
+        $configuredPrefix = is_string($config->pagefileSecurePathPrefix) ? $config->pagefileSecurePathPrefix : '';
+        $blockedPrefixes = array_values(array_unique(array_filter(
+            ['-', '.', $configuredPrefix],
+            static fn(string $p): bool => $p !== ''
+        )));
         $dirSegments = array_slice($segments, 0, -1);
 
         foreach ($segments as $segment) {
@@ -1189,9 +1194,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             }
         }
 
-        if ($secureActive && $securePrefix !== '') {
-            foreach ($dirSegments as $dirSegment) {
-                if (str_starts_with($dirSegment, $securePrefix)) {
+        foreach ($dirSegments as $dirSegment) {
+            foreach ($blockedPrefixes as $blockedPrefix) {
+                if (str_starts_with($dirSegment, $blockedPrefix)) {
                     return;
                 }
             }
@@ -1215,11 +1220,11 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             return;
         }
 
-        if ($secureActive && $securePrefix !== '') {
-            $relReal = substr($queueReal, strlen($filesRootPrefix));
-            $realDirSegments = array_slice(explode(DIRECTORY_SEPARATOR, $relReal), 0, -1);
-            foreach ($realDirSegments as $realSeg) {
-                if (str_starts_with($realSeg, $securePrefix)) {
+        $relReal = substr($queueReal, strlen($filesRootPrefix));
+        $realDirSegments = array_slice(explode(DIRECTORY_SEPARATOR, $relReal), 0, -1);
+        foreach ($realDirSegments as $realSeg) {
+            foreach ($blockedPrefixes as $blockedPrefix) {
+                if (str_starts_with($realSeg, $blockedPrefix)) {
                     return;
                 }
             }
@@ -1274,10 +1279,6 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     public function processQueueFile(string $queueFile): ?EncodedImageInterface
     {
-        /**
-         * @var Config $config
-         * @var WireFileTools $files
-         */
         $config = $this->wire()->config;
         $files = $this->wire()->files;
 
@@ -1292,6 +1293,13 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         }
         $filesRootPrefix = rtrim($filesRootReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         if (!str_starts_with($queueReal, $filesRootPrefix) || !str_ends_with($queueReal, '.queue')) {
+            return null;
+        }
+
+        $destination = substr($queueReal, 0, -6);
+        $destExt = strtolower(pathinfo($destination, PATHINFO_EXTENSION));
+        if (!in_array($destExt, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true)) {
+            $files->unlink($queueReal);
             return null;
         }
 
@@ -1318,8 +1326,6 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             return null;
         }
 
-        $destination = substr($queueReal, 0, -6);
-
         $encoded = $this->create(
             $sourceReal,
             $destination,
@@ -1344,9 +1350,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         }
         $pi = pathinfo($event->object->filename);
         $prefix = $pi['filename'] . '.';
-        $dir = $pi['dirname'];
+        $dir = $pi['dirname'] ?? '';
 
-        if (!is_dir($dir)) {
+        if ($dir === '' || !is_dir($dir)) {
             return;
         }
 
@@ -1355,9 +1361,20 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         try {
             $it = new \FilesystemIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_PATHNAME);
             foreach ($it as $path) {
-                $base = basename($path);
-                if (str_starts_with($base, $prefix) && $path !== $event->object->filename) {
-                    $files->unlink($path);
+                $pathStr = is_string($path) ? $path : (string) $path;
+                if ($pathStr === $event->object->filename) {
+                    continue;
+                }
+                $base = basename($pathStr);
+                if (!str_starts_with($base, $prefix)) {
+                    continue;
+                }
+                $remainder = substr($base, strlen($prefix));
+                $isSidecar = in_array($remainder, ['lqip.webp', 'colors.json', 'hashes.json'], true)
+                    || str_ends_with($remainder, '.queue');
+                $isVariation = preg_match('/^\d+x\d+(?:-[a-z0-9_.-]+)?\.(?:jpg|jpeg|png|gif|webp|avif)$/i', $remainder) === 1;
+                if ($isSidecar || $isVariation) {
+                    $files->unlink($pathStr);
                 }
             }
         } catch (\Throwable $e) {
@@ -1398,11 +1415,21 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         if (!$page instanceof Page) {
             $pages = $this->wire()->pages;
             $sanitizer = $this->wire()->sanitizer;
-            $raw = (string) $page;
+            $raw = trim((string) $page);
 
-            $page = ctype_digit($raw)
-                ? $pages->get((int) $raw)
-                : $pages->get($sanitizer->selectorValue($raw));
+            if (ctype_digit($raw)) {
+                $page = $pages->get((int) $raw);
+            } elseif ($raw === '/') {
+                $page = $pages->get(1);
+            } else {
+                $cleanPath = $sanitizer->pagePathName($raw);
+                if ($cleanPath !== '' && !str_starts_with($cleanPath, '/')) {
+                    $cleanPath = '/' . $cleanPath;
+                }
+                $page = $cleanPath !== ''
+                    ? $pages->get('path=' . $sanitizer->selectorValue($cleanPath))
+                    : $pages->newNullPage();
+            }
         }
 
         if (!$page instanceof Page || !$page->id) {
@@ -1712,7 +1739,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         if (!file_exists($path)) {
             return null;
         }
-        $decoded = wireDecodeJSON((string) file_get_contents($path), true);
+        $decoded = wireDecodeJSON((string) file_get_contents($path));
         return is_array($decoded) ? $decoded : null;
     }
 
@@ -1851,7 +1878,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
 
         try {
             $sample = $this->manager()->decodePath($source->filename)->scaleDown(width: 32, height: 32);
-            $extractor = $sample->colors();
+            $extractor = new ColorExtractor($sample);
 
             $dominantPalette = $extractor->dominant($requestedLimit);
             $paletteHex = array_values(array_map(
@@ -2184,7 +2211,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      * 
      * @return Pageimage|EncodedImageInterface Returns Pageimage for hooks, EncodedImageInterface for direct output
      */
-    protected function create(Pageimage|string $source, string $destination, int $width = 0, int $height = 0, array $options = []): Pageimage|EncodedImageInterface
+    public function create(Pageimage|string $source, string $destination, int $width = 0, int $height = 0, array $options = []): Pageimage|EncodedImageInterface
     {
         $filename = ($source instanceof Pageimage) ? $source->filename : $source;
 
@@ -2342,7 +2369,11 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
                 if ($modifier instanceof ModifierInterface) {
                     $image->modify($modifier);
                 } elseif (is_string($modifier) && class_exists($modifier) && is_subclass_of($modifier, ModifierInterface::class)) {
-                    $image->modify(new $modifier());
+                    $ref = new \ReflectionClass($modifier);
+                    $ctor = $ref->getConstructor();
+                    if ($ref->isInstantiable() && ($ctor === null || ($ctor->isPublic() && $ctor->getNumberOfRequiredParameters() === 0))) {
+                        $image->modify($ref->newInstance());
+                    }
                 } elseif (is_callable($modifier)) {
                     $result = $modifier($image);
                     if ($result instanceof ImageInterface) {
@@ -2525,6 +2556,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
 
         // Crop / Contain / Focus Info
         $cropping = $options['cropping'] ?? true;
+        if ($cropping instanceof Alignment) {
+            $cropping = $cropping->value;
+        }
         if (isset($options['crop_x'], $options['crop_y'])) {
             $parts[] = "c{$options['crop_x']}x{$options['crop_y']}";
         } elseif (!empty($options['contain']) || $cropping === 'contain') {
@@ -2717,142 +2751,16 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     }
 
     /**
-     * @param InputfieldWrapper $inputfields
+     * Cleans up InterventionImage sidecar files (.lqip.webp, .colors.json, .hashes.json, .queue) on uninstall.
      */
-    public function getModuleConfigInputfields(InputfieldWrapper $inputfields): void
+    public function ___uninstall(): void
     {
-        $modules = $this->wire()->modules;
-
-        /** @var InputfieldFieldset $fs */
-        $fs = $modules->get('InputfieldFieldset');
-        $fs->name = 'intervention';
-        $fs->label = $this->_('Settings');
-        $inputfields->add($fs);
-
-        /** @var InputfieldRadios $f */
-        $f = $modules->get('InputfieldRadios');
-        $f->name = 'driver';
-        $f->label = $this->_('Image Processing Driver');
-
-        $vipsAvailable = $this->isDriverHealthy(VipsDriver::class);
-        $imagickAvailable = $this->isDriverHealthy(ImagickDriver::class);
-        $gdAvailable = $this->isDriverHealthy(GdDriver::class);
-        $activeDriverId = isset($this->intervention) ? $this->intervention->driver->id() : '';
-
-        $availableLabel = $this->_('available');
-        $unavailableLabel = $this->_('not available');
-        $ffiEnable = strtolower(trim((string) ini_get('ffi.enable')));
-        $isFfiPreloadRestricted = !$vipsAvailable && extension_loaded('ffi') && $ffiEnable === 'preload' && PHP_SAPI !== 'cli';
-
-        $vipsStatusLabel = match (true) {
-            $vipsAvailable => $availableLabel,
-            $isFfiPreloadRestricted => $this->_('CLI only — see note below'),
-            default => $unavailableLabel,
-        };
-
-        $f->addOptions([
-            'auto' => $this->_('Auto Detect (Vips -> Imagick -> GD)') . ($activeDriverId !== '' ? sprintf(' (%s: %s)', $this->_('active'), $activeDriverId) : ''),
-            'vips' => sprintf('%s (%s)', $this->_('Force Vips (libvips)'), $vipsStatusLabel),
-            'imagick' => sprintf('%s (%s)', $this->_('Force Imagick'), $imagickAvailable ? $availableLabel : $unavailableLabel),
-            'gd' => sprintf('%s (%s)', $this->_('Force GD'), $gdAvailable ? $availableLabel : $unavailableLabel),
+        $this->clearVariations(null, [
+            'variations' => false,
+            'lqip' => true,
+            'colors' => true,
+            'hashes' => true,
+            'queue' => true,
         ]);
-        if ($isFfiPreloadRestricted) {
-            $iniPath = php_ini_loaded_file() ?: 'php.ini';
-            $f->notes = sprintf(
-                $this->_('libvips uses PHP FFI (`jcupitt/vips`). Because `ffi.enable=preload` is active in `%s`, PHP restricts FFI in Web/FPM requests while allowing it in CLI (`wire image:queue`). Set `ffi.enable=true` in `%s` and restart PHP-FPM to enable Vips in Web requests.'),
-                $iniPath,
-                $iniPath
-            );
-        }
-        $f->value = $this->driver ?: 'auto';
-        $f->columnWidth = 50;
-        $fs->add($f);
-
-        /** @var InputfieldCheckboxes $f */
-        $f = $modules->get('InputfieldCheckboxes');
-        $f->name = 'options';
-        $f->label = $this->_('Options');
-        $f->description = $this->_('Select additional options for image processing.');
-        $f->addOptions([
-            'delayed' => $this->_('Delays image processing until it is requested'),
-            'lqip' => $this->_('Enable Low-Quality Image Placeholder (LQIP)'),
-            'lazyload' => $this->_('Enable Fade-in Lazy Loading effect'),
-            'inlineLazyload' => $this->_('Add Lazy Loading fade in inline style and script'),
-            'upscale' => $this->_('Upscale images to fit requested dimensions'),
-            'strip' => $this->_('Strip EXIF/Metadata from generated variations'),
-            'progressive' => $this->_('Enable progressive JPEG / interlaced PNG encoding'),
-            'avifAdd' => $this->_('Add AVIF format to picture tags'),
-            'webpAdd' => $this->_('Add WebP format to picture tags')
-        ]);
-        $f->value = is_array($this->options) ? $this->options : [];
-        $f->columnWidth = 50;
-        $fs->add($f);
-
-        /** @var InputfieldInteger $f */
-        $f = $modules->get('InputfieldInteger');
-        $f->name = 'quality';
-        $f->label = $this->_('Default Quality');
-        $f->description = $this->_('Default quality for generated images (0-100)');
-        $f->set('inputType', 'number');
-        $f->set('size', 0);
-        $f->set('min', 0);
-        $f->set('max', 100);
-        $f->set('step', 5);
-        $f->value = $this->quality ?: 80;
-        $f->columnWidth = 50;
-        $fs->add($f);
-
-        /** @var InputfieldSelect $f */
-        $f = $modules->get('InputfieldSelect');
-        $f->name = 'outputFormat';
-        $f->label = $this->_('Default Output Format');
-        $f->description = $this->_('Default output format for generated images.');
-        $f->addOptions([
-            'original' => $this->_('Original'),
-            'webpOnly' => $this->_('WebP Only'),
-            'avifOnly' => $this->_('AVIF Only')
-        ]);
-        $f->value = $this->outputFormat ?: $this->defaults['outputFormat'];
-        $f->required = true;
-        $f->columnWidth = 50;
-        $fs->add($f);
-
-        /** @var InputfieldTextarea $f */
-        $f = $modules->get('InputfieldTextarea');
-        $f->name = 'breakpoints';
-        $f->label = $this->_('Breakpoints');
-        $f->description = $this->_('Add breakpoints for responsive images. One per line.');
-        $f->value = $this->breakpoints ?: $this->defaults['breakpoints'];
-        $f->notes = $this->_('Breakpoints should be in the format `value=key|Label`. For set default breakpoint `value=+key|Label` format.');
-        $f->columnWidth = 50;
-        $fs->add($f);
-
-        /** @var InputfieldTextarea $f */
-        $f = $modules->get('InputfieldTextarea');
-        $f->name = 'aspectRatios';
-        $f->label = $this->_('Aspect Ratios');
-        $f->description = $this->_('Add aspect ratios for responsive images. One per line.');
-        $f->notes = $this->_('Aspect ratios should be in the format `width:height=key|Label`. For set default aspect ratio `width:height=+key|Label` format.');
-        $f->value = $this->aspectRatios ?: $this->defaults['aspectRatios'];
-        $f->columnWidth = 50;
-        $fs->add($f);
-
-        /** @var InputfieldText $f */
-        $f = $modules->get('InputfieldText');
-        $f->name = 'columnWidths';
-        $f->label = $this->_('Grid Columns');
-        $f->description = $this->_('Comma-separated list of grid columns for responsive images.');
-        $f->value = $this->columnWidths ?: $this->defaults['columnWidths'];
-        $f->columnWidth = 50;
-        $fs->add($f);
-
-        /** @var InputfieldText $f */
-        $f = $modules->get('InputfieldText');
-        $f->name = 'factors';
-        $f->label = $this->_('Responsive image resizing factors');
-        $f->description = $this->_('Comma-separated list of responsive image resizing factors.');
-        $f->value = $this->factors ?: $this->defaults['factors'];
-        $f->columnWidth = 50;
-        $fs->add($f);
     }
 }
