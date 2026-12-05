@@ -1,5 +1,7 @@
 # Intervention Image Engine for ProcessWire
 
+> **Documentation:** [docs.totoglu.com/intervention-image/](https://docs.totoglu.com/intervention-image/)
+
 A high-performance responsive image variation, visual color analysis, and perceptual fingerprinting engine for ProcessWire powered by [Intervention Image v4.4](https://image.intervention.io/v4). It replaces ProcessWire's default frontend image sizing engine with `libvips` (`Vips`), `Imagick`, and `GD` driver auto-detection, delayed on-demand `.queue` rendering, pixel-accurate focal-point + zoom cropping, next-generation `AVIF` / `WebP` `<picture>` output, Base64 `LQIP` placeholders, `ColorExtractor` palettes, and `Intervention\ImageHash` similarity matching.
 
 ## Requirements
