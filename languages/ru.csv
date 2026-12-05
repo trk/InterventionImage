@@ -1,0 +1,40 @@
+en,ru,description,file,hash
+Settings,Настройки,,site/modules/InterventionImage/InterventionImageConfig.php,f4f70727dc34561dfde1a3c529b6205c
+"Image Processing Driver","Драйвер обработки изображений",,site/modules/InterventionImage/InterventionImageConfig.php,8c79ff025d117e2219e1617f51785731
+available,доступен,,site/modules/InterventionImage/InterventionImageConfig.php,e4894ca167b08880bfc35862f18575eb
+"not available",недоступен,,site/modules/InterventionImage/InterventionImageConfig.php,b2f8489bbd55a4e9b9edbbbfe49edf70
+"CLI only — see note below","Только CLI — см. примечание ниже",,site/modules/InterventionImage/InterventionImageConfig.php,24d6a688e50fe3155468814aaf8c2f1a
+"Auto Detect (Vips -> Imagick -> GD)","Автоопределение (Vips -> Imagick -> GD)",,site/modules/InterventionImage/InterventionImageConfig.php,3bd1b211567f0fbb30ed687d9c0368bf
+active,активен,,site/modules/InterventionImage/InterventionImageConfig.php,c76a5e84e4bdee527e274ea30c680d79
+"Force Vips (libvips)","Принудительно Vips (libvips)",,site/modules/InterventionImage/InterventionImageConfig.php,e3d42fe78cf718833f91582ef771fd24
+"Force Imagick","Принудительно Imagick",,site/modules/InterventionImage/InterventionImageConfig.php,a077ac7e1d859ba45d7cabf81fecde1b
+"Force GD","Принудительно GD",,site/modules/InterventionImage/InterventionImageConfig.php,0bcffda924d68e7724b50a158ea5a5fc
+"libvips uses PHP FFI (`jcupitt/vips`). Because `ffi.enable=preload` is active in `%s`, PHP restricts FFI in Web/FPM requests while allowing it in CLI (`wire image:queue`). Set `ffi.enable=true` in `%s` and restart PHP-FPM to enable Vips in Web requests.","libvips использует PHP FFI (`jcupitt/vips`). Поскольку в `%s` включено `ffi.enable=preload`, PHP ограничивает FFI в Web/FPM-запросах, разрешая его в CLI (`wire image:queue`). Установите `ffi.enable=true` в `%s` и перезапустите PHP-FPM для включения Vips в веб-запросах.",,site/modules/InterventionImage/InterventionImageConfig.php,bbf454182fb06e420b6f602d1126819c
+Options,Параметры,,site/modules/InterventionImage/InterventionImageConfig.php,dae8ace18bdcbcc6ae5aece263e14fe8
+"Select additional options for image processing.","Выберите дополнительные параметры обработки изображений.",,site/modules/InterventionImage/InterventionImageConfig.php,65684629216fe4030c41069a0086ab0a
+"Delays image processing until it is requested","Откладывает обработку изображений до первого запроса",,site/modules/InterventionImage/InterventionImageConfig.php,fc1458cf5d89730e0c86b85fb1276f91
+"Enable Low-Quality Image Placeholder (LQIP)","Включить низкокачественный плейсхолдер (LQIP)",,site/modules/InterventionImage/InterventionImageConfig.php,95eeee63a280eaba9bf01770aaa7f7b5
+"Enable Fade-in Lazy Loading effect","Включить эффект плавного появления при отложенной загрузке",,site/modules/InterventionImage/InterventionImageConfig.php,4aee2c212a687574c6ccc7bc16ecfabb
+"Add Lazy Loading fade in inline style and script","Добавить встроенные стили и скрипт плавного появления",,site/modules/InterventionImage/InterventionImageConfig.php,e183956f7352a3ef6667cea1846be42a
+"Upscale images to fit requested dimensions","Увеличивать изображения до запрошенных размеров",,site/modules/InterventionImage/InterventionImageConfig.php,2eef9766298ae8da953ac590b027544e
+"Strip EXIF/Metadata from generated variations","Удалять EXIF и метаданные из созданных вариаций",,site/modules/InterventionImage/InterventionImageConfig.php,247a65e6b42cef3d140efd8aa984daef
+"Enable progressive JPEG / interlaced PNG encoding","Включить прогрессивный JPEG / чересстрочный PNG",,site/modules/InterventionImage/InterventionImageConfig.php,38ecd675691c554ac7d702228c6ba73f
+"Add AVIF format to picture tags","Добавить формат AVIF в теги picture",,site/modules/InterventionImage/InterventionImageConfig.php,f1e33501d6a834c0af7c8a65a260b62c
+"Add WebP format to picture tags","Добавить формат WebP в теги picture",,site/modules/InterventionImage/InterventionImageConfig.php,878ca66488d9ac946f6286f2a183d7bf
+"Default Quality","Качество по умолчанию",,site/modules/InterventionImage/InterventionImageConfig.php,c139cd41345322e457e60db08213530e
+"Default quality for generated images (0-100)","Качество по умолчанию для создаваемых изображений (0-100)",,site/modules/InterventionImage/InterventionImageConfig.php,aeb061d5b66487835a195c1db5e8443f
+"Default Output Format","Формат вывода по умолчанию",,site/modules/InterventionImage/InterventionImageConfig.php,8f692aa1b2d13afee25887d9753bdc85
+"Default output format for generated images.","Формат вывода по умолчанию для создаваемых изображений.",,site/modules/InterventionImage/InterventionImageConfig.php,e121acd139fd0159f1437bfa1fe4630b
+Original,Оригинал,,site/modules/InterventionImage/InterventionImageConfig.php,0a52da7a03a6de3beefe54f8c03ad80d
+"WebP Only","Только WebP",,site/modules/InterventionImage/InterventionImageConfig.php,254e38756f810542417cc75864cd8ac5
+"AVIF Only","Только AVIF",,site/modules/InterventionImage/InterventionImageConfig.php,d96e510349403ce65d115cb09c920a06
+Breakpoints,"Контрольные точки",,site/modules/InterventionImage/InterventionImageConfig.php,d19dc64c372f09800d8117286c3d0aff
+"Add breakpoints for responsive images. One per line.","Добавьте контрольные точки для адаптивных изображений. По одной на строку.",,site/modules/InterventionImage/InterventionImageConfig.php,2faf1eda125ec4f4ea8e646610c8b52a
+"Breakpoints should be in the format `value=key|Label`. For set default breakpoint `value=+key|Label` format.","Контрольные точки должны быть в формате `value=key|Label`. Для значения по умолчанию используйте `value=+key|Label`.",,site/modules/InterventionImage/InterventionImageConfig.php,bb75d8bc24b55807efb11dd8fc6bc1cf
+"Aspect Ratios","Соотношения сторон",,site/modules/InterventionImage/InterventionImageConfig.php,7ef8d2e767aceef9aaa37651aa9da145
+"Add aspect ratios for responsive images. One per line.","Добавьте соотношения сторон для адаптивных изображений. По одному на строку.",,site/modules/InterventionImage/InterventionImageConfig.php,a1a238c79f169eb40c1093e6054ceab3
+"Aspect ratios should be in the format `width:height=key|Label`. For set default aspect ratio `width:height=+key|Label` format.","Соотношения сторон должны быть в формате `width:height=key|Label`. Для значения по умолчанию используйте `width:height=+key|Label`.",,site/modules/InterventionImage/InterventionImageConfig.php,6d353db6c1d18cb27098c8abfa94268e
+"Grid Columns","Колонки сетки",,site/modules/InterventionImage/InterventionImageConfig.php,172b15accf31c1b20be0e05d04170e57
+"Comma-separated list of grid columns for responsive images.","Список колонок сетки через запятую для адаптивных изображений.",,site/modules/InterventionImage/InterventionImageConfig.php,8e92dc257617fbed72e87e30d6af9550
+"Responsive image resizing factors","Коэффициенты масштабирования адаптивных изображений",,site/modules/InterventionImage/InterventionImageConfig.php,1c34eb26a67a3039a8c985b85cbe5e57
+"Comma-separated list of responsive image resizing factors.","Список коэффициентов масштабирования через запятую.",,site/modules/InterventionImage/InterventionImageConfig.php,8614eba7ea45d66e6048998459a50044

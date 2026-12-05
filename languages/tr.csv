@@ -1,0 +1,40 @@
+en,tr,description,file,hash
+Settings,Ayarlar,,site/modules/InterventionImage/InterventionImageConfig.php,f4f70727dc34561dfde1a3c529b6205c
+"Image Processing Driver","Görsel İşleme Sürücüsü",,site/modules/InterventionImage/InterventionImageConfig.php,8c79ff025d117e2219e1617f51785731
+available,kullanılabilir,,site/modules/InterventionImage/InterventionImageConfig.php,e4894ca167b08880bfc35862f18575eb
+"not available",kullanılamıyor,,site/modules/InterventionImage/InterventionImageConfig.php,b2f8489bbd55a4e9b9edbbbfe49edf70
+"CLI only — see note below","Yalnızca CLI — aşağıdaki nota bakın",,site/modules/InterventionImage/InterventionImageConfig.php,24d6a688e50fe3155468814aaf8c2f1a
+"Auto Detect (Vips -> Imagick -> GD)","Otomatik Algıla (Vips -> Imagick -> GD)",,site/modules/InterventionImage/InterventionImageConfig.php,3bd1b211567f0fbb30ed687d9c0368bf
+active,aktif,,site/modules/InterventionImage/InterventionImageConfig.php,c76a5e84e4bdee527e274ea30c680d79
+"Force Vips (libvips)","Vips Zorla (libvips)",,site/modules/InterventionImage/InterventionImageConfig.php,e3d42fe78cf718833f91582ef771fd24
+"Force Imagick","Imagick Zorla",,site/modules/InterventionImage/InterventionImageConfig.php,a077ac7e1d859ba45d7cabf81fecde1b
+"Force GD","GD Zorla",,site/modules/InterventionImage/InterventionImageConfig.php,0bcffda924d68e7724b50a158ea5a5fc
+"libvips uses PHP FFI (`jcupitt/vips`). Because `ffi.enable=preload` is active in `%s`, PHP restricts FFI in Web/FPM requests while allowing it in CLI (`wire image:queue`). Set `ffi.enable=true` in `%s` and restart PHP-FPM to enable Vips in Web requests.","libvips PHP FFI (`jcupitt/vips`) kullanır. `%s` içinde `ffi.enable=preload` etkin olduğu için PHP, CLI (`wire image:queue`) içinde izin verirken Web/FPM isteklerinde FFI kullanımını kısıtlar. Web isteklerinde Vips etkinleştirmek için `%s` içinde `ffi.enable=true` ayarlayın ve PHP-FPM'i yeniden başlatın.",,site/modules/InterventionImage/InterventionImageConfig.php,bbf454182fb06e420b6f602d1126819c
+Options,Seçenekler,,site/modules/InterventionImage/InterventionImageConfig.php,dae8ace18bdcbcc6ae5aece263e14fe8
+"Select additional options for image processing.","Görsel işleme için ek seçenekleri seçin.",,site/modules/InterventionImage/InterventionImageConfig.php,65684629216fe4030c41069a0086ab0a
+"Delays image processing until it is requested","Görsel işlemeyi talep edilene kadar erteler",,site/modules/InterventionImage/InterventionImageConfig.php,fc1458cf5d89730e0c86b85fb1276f91
+"Enable Low-Quality Image Placeholder (LQIP)","Düşük Kaliteli Görsel Yer Tutucu (LQIP) etkinleştir",,site/modules/InterventionImage/InterventionImageConfig.php,95eeee63a280eaba9bf01770aaa7f7b5
+"Enable Fade-in Lazy Loading effect","Yumuşak geçişli tembel yükleme efektini etkinleştir",,site/modules/InterventionImage/InterventionImageConfig.php,4aee2c212a687574c6ccc7bc16ecfabb
+"Add Lazy Loading fade in inline style and script","Tembel yükleme geçişi için satır içi stil ve betik ekle",,site/modules/InterventionImage/InterventionImageConfig.php,e183956f7352a3ef6667cea1846be42a
+"Upscale images to fit requested dimensions","İstenen boyutlara sığması için görselleri büyüt",,site/modules/InterventionImage/InterventionImageConfig.php,2eef9766298ae8da953ac590b027544e
+"Strip EXIF/Metadata from generated variations","Oluşturulan varyasyonlardan EXIF/Üstverileri temizle",,site/modules/InterventionImage/InterventionImageConfig.php,247a65e6b42cef3d140efd8aa984daef
+"Enable progressive JPEG / interlaced PNG encoding","Aşamalı JPEG / geçmeli PNG kodlamasını etkinleştir",,site/modules/InterventionImage/InterventionImageConfig.php,38ecd675691c554ac7d702228c6ba73f
+"Add AVIF format to picture tags","Picture etiketlerine AVIF formatı ekle",,site/modules/InterventionImage/InterventionImageConfig.php,f1e33501d6a834c0af7c8a65a260b62c
+"Add WebP format to picture tags","Picture etiketlerine WebP formatı ekle",,site/modules/InterventionImage/InterventionImageConfig.php,878ca66488d9ac946f6286f2a183d7bf
+"Default Quality","Varsayılan Kalite",,site/modules/InterventionImage/InterventionImageConfig.php,c139cd41345322e457e60db08213530e
+"Default quality for generated images (0-100)","Oluşturulan görseller için varsayılan kalite (0-100)",,site/modules/InterventionImage/InterventionImageConfig.php,aeb061d5b66487835a195c1db5e8443f
+"Default Output Format","Varsayılan Çıktı Formatı",,site/modules/InterventionImage/InterventionImageConfig.php,8f692aa1b2d13afee25887d9753bdc85
+"Default output format for generated images.","Oluşturulan görseller için varsayılan çıktı formatı.",,site/modules/InterventionImage/InterventionImageConfig.php,e121acd139fd0159f1437bfa1fe4630b
+Original,Orijinal,,site/modules/InterventionImage/InterventionImageConfig.php,0a52da7a03a6de3beefe54f8c03ad80d
+"WebP Only","Yalnızca WebP",,site/modules/InterventionImage/InterventionImageConfig.php,254e38756f810542417cc75864cd8ac5
+"AVIF Only","Yalnızca AVIF",,site/modules/InterventionImage/InterventionImageConfig.php,d96e510349403ce65d115cb09c920a06
+Breakpoints,"Kırılım Noktaları",,site/modules/InterventionImage/InterventionImageConfig.php,d19dc64c372f09800d8117286c3d0aff
+"Add breakpoints for responsive images. One per line.","Duyarlı görseller için kırılım noktaları ekleyin. Her satıra bir tane.",,site/modules/InterventionImage/InterventionImageConfig.php,2faf1eda125ec4f4ea8e646610c8b52a
+"Breakpoints should be in the format `value=key|Label`. For set default breakpoint `value=+key|Label` format.","Kırılım noktaları `value=key|Label` biçiminde olmalıdır. Varsayılan kırılım noktası için `value=+key|Label` kullanın.",,site/modules/InterventionImage/InterventionImageConfig.php,bb75d8bc24b55807efb11dd8fc6bc1cf
+"Aspect Ratios","En-Boy Oranları",,site/modules/InterventionImage/InterventionImageConfig.php,7ef8d2e767aceef9aaa37651aa9da145
+"Add aspect ratios for responsive images. One per line.","Duyarlı görseller için en-boy oranları ekleyin. Her satıra bir tane.",,site/modules/InterventionImage/InterventionImageConfig.php,a1a238c79f169eb40c1093e6054ceab3
+"Aspect ratios should be in the format `width:height=key|Label`. For set default aspect ratio `width:height=+key|Label` format.","En-boy oranları `width:height=key|Label` biçiminde olmalıdır. Varsayılan en-boy oranı için `width:height=+key|Label` kullanın.",,site/modules/InterventionImage/InterventionImageConfig.php,6d353db6c1d18cb27098c8abfa94268e
+"Grid Columns","Izgara Sütunları",,site/modules/InterventionImage/InterventionImageConfig.php,172b15accf31c1b20be0e05d04170e57
+"Comma-separated list of grid columns for responsive images.","Duyarlı görseller için virgülle ayrılmış ızgara sütunları listesi.",,site/modules/InterventionImage/InterventionImageConfig.php,8e92dc257617fbed72e87e30d6af9550
+"Responsive image resizing factors","Duyarlı görsel yeniden boyutlandırma çarpanları",,site/modules/InterventionImage/InterventionImageConfig.php,1c34eb26a67a3039a8c985b85cbe5e57
+"Comma-separated list of responsive image resizing factors.","Duyarlı görsel yeniden boyutlandırma çarpanlarının virgülle ayrılmış listesi.",,site/modules/InterventionImage/InterventionImageConfig.php,8614eba7ea45d66e6048998459a50044
