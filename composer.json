@@ -26,9 +26,23 @@
   ],
   "require": {
     "php": ">=8.3",
+    "ext-fileinfo": "*",
     "intervention/image": "^4.4",
     "intervention/image-driver-vips": "^4.2",
     "intervention/imagehash": "^1.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "Totoglu\\InterventionImage\\Commands\\": "commands/"
+    }
+  },
+  "extra": {
+    "processwire-console": {
+      "commands": [
+        "Totoglu\\InterventionImage\\Commands\\ImageClearCommand",
+        "Totoglu\\InterventionImage\\Commands\\ImageQueueCommand"
+      ]
+    }
   },
   "config": {
     "process-timeout": 0,
@@ -36,5 +50,6 @@
       "hari/pw-module": true
     }
   },
-  "minimum-stability": "dev"
+  "minimum-stability": "dev",
+  "prefer-stable": true
 }
