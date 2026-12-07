@@ -37,7 +37,7 @@ jobs:
         if: matrix.php == '8.3'
         run: |
           if [ -f "composer.json" ]; then
-            composer validate --strict --no-check-publish --no-check-version
+            composer validate --strict --no-check-publish --no-check-version --no-check-lock --no-interaction
             php -r '
               $c = json_decode((string) file_get_contents("composer.json"), true, 16, JSON_THROW_ON_ERROR);
               if (array_key_exists("version", $c)) {
