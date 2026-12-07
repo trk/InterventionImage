@@ -6,7 +6,7 @@ namespace ProcessWire;
 
 return [
 	'title' => 'Intervention Image Engine',
-	'version' => 123,
+	'version' => 124,
 	'summary' => 'Replaces PW sizing with Intervention Image v4.4 (GD, Imagick, libvips) + Delayed Rendering + Perceptual ImageHash.',
 	'author' => 'Iskender TOTOGLU @trk @ukyo',
 	'href' => 'https://github.com/trk/InterventionImage',
