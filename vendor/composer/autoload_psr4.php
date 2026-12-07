@@ -6,6 +6,7 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'Totoglu\\InterventionImage\\Commands\\' => array($baseDir . '/commands'),
     'Psr\\Log\\' => array($vendorDir . '/psr/log/src'),
     'Jcupitt\\Vips\\' => array($vendorDir . '/jcupitt/vips/src'),
     'Intervention\\Image\\Drivers\\Vips\\' => array($vendorDir . '/intervention/image-driver-vips/src'),

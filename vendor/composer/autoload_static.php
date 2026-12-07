@@ -7,6 +7,10 @@ namespace Composer\Autoload;
 class ComposerStaticInit2aac4db7a507a7841f7f8c2b193a2b06
 {
     public static $prefixLengthsPsr4 = array (
+        'T' =>
+        array (
+            'Totoglu\\InterventionImage\\Commands\\' => 35,
+        ),
         'P' =>
         array (
             'Psr\\Log\\' => 8,
@@ -25,6 +29,10 @@ class ComposerStaticInit2aac4db7a507a7841f7f8c2b193a2b06
     );
 
     public static $prefixDirsPsr4 = array (
+        'Totoglu\\InterventionImage\\Commands\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/commands',
+        ),
         'Psr\\Log\\' =>
         array (
             0 => __DIR__ . '/..' . '/psr/log/src',
