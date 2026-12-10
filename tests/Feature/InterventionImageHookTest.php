@@ -549,4 +549,86 @@ test('hookDeleteVariations preserves multi-dot sibling originals and CLI command
 	expect($normalPageEv->replace)->toBeFalse();
 });
 
+test('hardening: Pagefiles::delete hook, non-raster 404 fallback rejection, callable modifier guard, and attrs entity escaping', function (): void {
+	$pw = \ProcessWire\wire();
+	$config = $pw->config;
+	$files = $pw->files;
+	/** @var InterventionImage $module */
+	$module = $pw->modules->get('InterventionImage');
+
+	// 1. handlePageNotFound refuses to serve an existing non-raster destination file even when a .queue sidecar exists
+	$probeDir = rtrim((string) $config->paths->files, '/') . '/999996/';
+	$files->mkdir($probeDir, true);
+	$nonRasterDest = $probeDir . 'payload.html';
+	$nonRasterQueue = $nonRasterDest . '.queue';
+	file_put_contents($nonRasterDest, '<script>alert(1)</script>');
+	file_put_contents($nonRasterQueue, json_encode(['source' => 'assets/files/1/x.jpg', 'width' => 10, 'height' => 10]));
+	try {
+		$ev = new \ProcessWire\HookEvent([
+			'object' => wire('process'),
+			'arguments' => [null, $config->urls->files . '999996/payload.html'],
+		]);
+		$pw->wire($ev);
+		$module->handlePageNotFound($ev);
+		expect($ev->replace)->toBeFalse()
+			->and(file_exists($nonRasterQueue))->toBeFalse();
+	} finally {
+		foreach ([$nonRasterQueue, $nonRasterDest] as $f) {
+			if (file_exists($f)) {
+				@unlink($f);
+			}
+		}
+		if (is_dir($probeDir)) {
+			@rmdir($probeDir);
+		}
+	}
+
+	// 2. hookDeleteVariations handles Pagefiles::delete ($event->arguments(0) as Pageimage)
+	$image = findTestablePageimage();
+	expect($image)->toBeInstanceOf(Pageimage::class);
+	$dir = dirname($image->filename);
+	$base = pathinfo($image->filename, PATHINFO_FILENAME);
+	$deleteSidecar = $dir . '/' . $base . '.lqip.webp';
+	file_put_contents($deleteSidecar, 'lqip');
+	try {
+		$delEvent = new \ProcessWire\HookEvent([
+			'object' => $image->pagefiles,
+			'arguments' => [$image],
+		]);
+		$pw->wire($delEvent);
+		$module->hookDeleteVariations($delEvent);
+		expect(file_exists($deleteSidecar))->toBeFalse();
+	} finally {
+		if (file_exists($deleteSidecar)) {
+			@unlink($deleteSidecar);
+		}
+	}
+
+	// 3. create() ignores non-object string callables in modifiers (prevents arbitrary PHP function invocation)
+	$tmpOut = rtrim((string) $config->paths->files, '/') . '/_hardening_mod_' . uniqid('', true) . '.webp';
+	try {
+		$encoded = $module->create($image->filename, $tmpOut, 64, 64, [
+			'modifiers' => ['strtoupper'],
+		]);
+		expect($encoded)->toBeInstanceOf(\Intervention\Image\Interfaces\EncodedImageInterface::class)
+			->and(file_exists($tmpOut))->toBeTrue();
+	} finally {
+		if (file_exists($tmpOut)) {
+			@unlink($tmpOut);
+		}
+	}
+
+	// 4. attrs() escapes quotes and HTML tags via ProcessWire $sanitizer->entities()
+	$attrsRef = new \ReflectionMethod($module, 'attrs');
+	$escaped = $attrsRef->invoke($module, [
+		'alt' => 'A "quoted" <tag> & more',
+		'class' => ['hero', 'x"onmouseover="alert(1)'],
+	]);
+	expect($escaped)->toContain('&quot;quoted&quot;')
+		->and($escaped)->toContain('&lt;tag&gt;')
+		->and($escaped)->toContain('&amp;')
+		->and($escaped)->not->toContain('<tag>');
+});
+
+
 
