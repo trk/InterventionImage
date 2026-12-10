@@ -58,6 +58,15 @@ use Intervention\ImageHash\Strategies\PerceptualStrategy;
  */
 class InterventionImage extends WireData implements Module, ConfigurableModule
 {
+    /** @var list<string> Allowed raster extensions for generated variations and 404 delivery */
+    protected const array ALLOWED_RASTER_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'];
+
+    /** @var int Maximum sidecar JSON file size in bytes (1 MiB) */
+    protected const int MAX_SIDECAR_JSON_BYTES = 1048576;
+
+    /** @var int Maximum dimension allowed when decoding queued variation payloads */
+    protected const int MAX_QUEUE_DIMENSION = 16384;
+
     /** @var ImageManager|null Intervention image manager instance */
     protected ?ImageManager $intervention = null;
 
@@ -96,7 +105,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     public function __construct()
     {
         parent::__construct();
-        require_once __DIR__ . '/vendor/autoload.php';
+        if (is_file(__DIR__ . '/vendor/autoload.php')) {
+            require_once __DIR__ . '/vendor/autoload.php';
+        }
         $this->wire()->classLoader->addNamespace('Totoglu\\InterventionImage\\Commands', __DIR__ . '/commands');
         foreach ($this->defaults as $key => $value) {
             $this->set($key, $value);
@@ -161,12 +172,22 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         $this->addHookMethod('Pageimage::isSimilar', $this, 'hookIsSimilar');
 
         // Cleanup hooks
-        $this->addHookAfter('Pagefile::delete', $this, 'hookDeleteVariations');
-        $this->addHookAfter('Pageimage::removeVariations', $this, 'hookDeleteVariations');
+        $this->addHookBefore('Pagefiles::delete', $this, 'hookDeleteVariations');
+        $this->addHookAfter('Pageimage::rebuildVariations', $this, 'hookDeleteVariations');
         $this->addHookMethod('Page::clearImageVariations', $this, 'hookClearPageVariations');
 
         // Main rendering engine via 404 handler
         $this->addHookBefore('ProcessPageView::pageNotFound', $this, 'handlePageNotFound', ['priority' => 100]);
+
+        $this->wire()->addHookBefore('Modules::saveConfig', static function (HookEvent $event): void {
+            $target = $event->arguments(0);
+            $targetName = $target instanceof Wire
+                ? $target->className()
+                : (is_object($target) ? wireClassName($target::class, false) : wireClassName((string) $target, false));
+            if ($targetName === 'InterventionImage' && (bool) $event->wire()->config->demo) {
+                throw new WirePermissionException('Changes cannot be saved in demo mode.');
+            }
+        });
     }
 
     protected function inlineLazyload(): string
@@ -787,7 +808,12 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     public function hookCrop(HookEvent $event): void
     {
-        if ($event->wire()->config->admin) {
+        $config = $event->wire()->config;
+        if ($config->admin) {
+            if ((bool) $config->demo) {
+                $event->replace = true;
+                $event->return = $event->object;
+            }
             return;
         }
 
@@ -831,6 +857,10 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         }
 
         if ($config->admin) {
+            if ((bool) $config->demo) {
+                $event->replace = true;
+                $event->return = $image;
+            }
             return;
         }
 
@@ -841,6 +871,11 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         $options = $params['options'];
 
         if (!file_exists($path)) {
+            if ((bool) $config->demo) {
+                $event->replace = true;
+                $event->return = $image;
+                return;
+            }
             if ($options['delayed'] === true) {
                 $source = $image->getOriginal() ?: $image;
                 $this->createQueue($source, $path, $params);
@@ -1135,7 +1170,10 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     public function handlePageNotFound(HookEvent $event): void
     {
-        $url = (string) ($event->arguments(1) ?: ($_SERVER['REQUEST_URI'] ?? ''));
+        if ((bool) $event->wire()->config->demo) {
+            return;
+        }
+        $url = (string) ($event->arguments(1) ?: $event->wire()->input->url());
         if ($url === '' || str_contains($url, "\0")) {
             return;
         }
@@ -1211,7 +1249,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
         $destination = rtrim((string) $config->paths->files, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relFilesPath);
         $queueFile = $destination . '.queue';
 
-        if (!$files->exists($queueFile)) {
+        if (!$files->exists($queueFile) || is_link($queueFile)) {
             return;
         }
 
@@ -1232,14 +1270,27 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
 
         try {
             $encoded = $this->processQueueFile($queueReal);
-            if ($encoded === null && !file_exists($destination)) {
-                return;
-            }
-
+            $destReal = null;
             if ($encoded === null) {
+                if (!file_exists($destination) || is_link($destination)) {
+                    return;
+                }
                 $destReal = realpath($destination);
                 if ($destReal === false || !str_starts_with($destReal, $filesRootPrefix)) {
                     return;
+                }
+                $destExt = strtolower(pathinfo($destReal, PATHINFO_EXTENSION));
+                if (!in_array($destExt, self::ALLOWED_RASTER_EXTENSIONS, true)) {
+                    return;
+                }
+                $destRelReal = substr($destReal, strlen($filesRootPrefix));
+                $destDirSegments = array_slice(explode(DIRECTORY_SEPARATOR, $destRelReal), 0, -1);
+                foreach ($destDirSegments as $destSeg) {
+                    foreach ($blockedPrefixes as $blockedPrefix) {
+                        if (str_starts_with($destSeg, $blockedPrefix)) {
+                            return;
+                        }
+                    }
                 }
             }
 
@@ -1249,14 +1300,17 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             if ($encoded instanceof EncodedImageInterface) {
                 $mime = $encoded->mediaType();
                 $body = (string) $encoded;
+            } elseif (is_string($destReal)) {
+                $body = (string) file_get_contents($destReal);
+                $mime = mime_content_type($destReal) ?: 'application/octet-stream';
             } else {
-                $body = (string) file_get_contents($destination);
-                $mime = mime_content_type($destination) ?: 'application/octet-stream';
+                return;
             }
             $size = strlen($body);
 
             if (!headers_sent()) {
                 header("Content-Type: $mime");
+                header('X-Content-Type-Options: nosniff');
                 header("Content-Length: $size");
                 header('Cache-Control: public, max-age=31536000, immutable');
             }
@@ -1280,9 +1334,12 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
     public function processQueueFile(string $queueFile): ?EncodedImageInterface
     {
         $config = $this->wire()->config;
+        if ((bool) $config->demo) {
+            return null;
+        }
         $files = $this->wire()->files;
 
-        if ($queueFile === '' || str_contains($queueFile, "\0") || str_contains($queueFile, '..') || !$files->exists($queueFile)) {
+        if ($queueFile === '' || str_contains($queueFile, "\0") || str_contains($queueFile, '..') || !$files->exists($queueFile) || is_link($queueFile)) {
             return null;
         }
 
@@ -1298,20 +1355,20 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
 
         $destination = substr($queueReal, 0, -6);
         $destExt = strtolower(pathinfo($destination, PATHINFO_EXTENSION));
-        if (!in_array($destExt, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true)) {
-            $files->unlink($queueReal);
+        if (is_link($destination) || !in_array($destExt, self::ALLOWED_RASTER_EXTENSIONS, true)) {
+            $files->unlink($queueReal, $filesRootReal);
             return null;
         }
 
         $data = $this->readSidecarJson($queueReal);
         if (!is_array($data) || empty($data['source'])) {
-            $files->unlink($queueReal);
+            $files->unlink($queueReal, $filesRootReal);
             return null;
         }
 
         $rawSource = (string) $data['source'];
         if (str_contains($rawSource, "\0") || str_contains($rawSource, '..')) {
-            $files->unlink($queueReal);
+            $files->unlink($queueReal, $filesRootReal);
             return null;
         }
 
@@ -1320,20 +1377,36 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             $rel = substr($rawSource, (int) strpos($rawSource, 'assets/files/'));
             $source = $config->paths->site . $rel;
         }
-        $sourceReal = $files->exists($source) ? realpath($source) : false;
+        $sourceReal = ($files->exists($source) && !is_link($source)) ? realpath($source) : false;
         if ($sourceReal === false || !str_starts_with($sourceReal, $filesRootPrefix)) {
-            $files->unlink($queueReal);
+            $files->unlink($queueReal, $filesRootReal);
             return null;
+        }
+
+        $queueOptions = is_array($data['options'] ?? null) ? $data['options'] : [];
+        unset($queueOptions['modifiers']);
+        if (!empty($queueOptions['insert']) && is_array($queueOptions['insert']) && !empty($queueOptions['insert']['element'])) {
+            $siteRootReal = realpath((string) $config->paths->site);
+            $siteRootPrefix = $siteRootReal !== false ? rtrim($siteRootReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR : null;
+            $rawEl = $queueOptions['insert']['element'];
+            $elReal = (is_string($rawEl) && !str_contains($rawEl, "\0") && !is_link($rawEl) && is_file($rawEl))
+                ? realpath($rawEl)
+                : false;
+            if ($siteRootPrefix === null || $elReal === false || !str_starts_with($elReal, $siteRootPrefix)) {
+                $queueOptions['insert']['element'] = null;
+            } else {
+                $queueOptions['insert']['element'] = $elReal;
+            }
         }
 
         $encoded = $this->create(
             $sourceReal,
             $destination,
-            (int) ($data['width'] ?? 0),
-            (int) ($data['height'] ?? 0),
-            (array) ($data['options'] ?? [])
+            min(self::MAX_QUEUE_DIMENSION, max(0, (int) ($data['width'] ?? 0))),
+            min(self::MAX_QUEUE_DIMENSION, max(0, (int) ($data['height'] ?? 0))),
+            $queueOptions
         );
-        $files->unlink($queueReal);
+        $files->unlink($queueReal, $filesRootReal);
 
         return $encoded instanceof EncodedImageInterface ? $encoded : null;
     }
@@ -1345,10 +1418,30 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     public function hookDeleteVariations(HookEvent $event): void
     {
-        if (!$event->object instanceof Pageimage) {
+        if ((bool) $event->wire()->config->demo) {
             return;
         }
-        $pi = pathinfo($event->object->filename);
+
+        $image = null;
+        if ($event->object instanceof Pageimage) {
+            $image = $event->object;
+        } else {
+            $arg0 = $event->arguments(0);
+            if ($arg0 instanceof Pageimage) {
+                $image = $arg0;
+            } elseif (is_string($arg0) && $arg0 !== '' && $event->object instanceof Pagefiles) {
+                $candidate = $event->object->get($arg0);
+                if ($candidate instanceof Pageimage) {
+                    $image = $candidate;
+                }
+            }
+        }
+
+        if (!$image instanceof Pageimage) {
+            return;
+        }
+
+        $pi = pathinfo($image->filename);
         $prefix = $pi['filename'] . '.';
         $dir = $pi['dirname'] ?? '';
 
@@ -1362,7 +1455,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             $it = new \FilesystemIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_PATHNAME);
             foreach ($it as $path) {
                 $pathStr = is_string($path) ? $path : (string) $path;
-                if ($pathStr === $event->object->filename) {
+                if ($pathStr === $image->filename || is_link($pathStr)) {
                     continue;
                 }
                 $base = basename($pathStr);
@@ -1374,7 +1467,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
                     || str_ends_with($remainder, '.queue');
                 $isVariation = preg_match('/^\d+x\d+(?:-[a-z0-9_.-]+)?\.(?:jpg|jpeg|png|gif|webp|avif)$/i', $remainder) === 1;
                 if ($isSidecar || $isVariation) {
-                    $files->unlink($pathStr);
+                    $files->unlink($pathStr, $dir);
                 }
             }
         } catch (\Throwable $e) {
@@ -1506,6 +1599,14 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     public function processQueue(Page|int|string|null $page = null, int $limit = 50): array
     {
+        if ((bool) $this->wire()->config->demo) {
+            return [
+                'processed' => 0,
+                'failed' => 0,
+                'remaining' => 0,
+                'errors' => ['Queue processing is disabled in demo mode.'],
+            ];
+        }
         $baseDir = $this->resolveTargetDirectory($page);
         $queueFiles = $this->findQueueFiles($baseDir);
         $batch = array_slice($queueFiles, 0, max(1, $limit));
@@ -1562,6 +1663,10 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             'bytes' => 0,
         ];
 
+        if ((bool) $this->wire()->config->demo && empty($options['dryRun'])) {
+            return $counts;
+        }
+
         $baseDir = $this->resolveTargetDirectory($page);
 
         if (!is_dir($baseDir)) {
@@ -1587,7 +1692,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
 
         /** @var \SplFileInfo $fileInfo */
         foreach ($iterator as $fileInfo) {
-            if (!$fileInfo->isFile()) {
+            if (!$fileInfo->isFile() || $fileInfo->isLink()) {
                 continue;
             }
 
@@ -1620,7 +1725,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             }
 
             $size = (int) $fileInfo->getSize();
-            if ($dryRun || $files->unlink($pathname)) {
+            if ($dryRun || $files->unlink($pathname, $baseDir)) {
                 $counts[$category]++;
                 $counts['total']++;
                 $counts['bytes'] += $size;
@@ -1736,10 +1841,18 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     protected function readSidecarJson(string $path): ?array
     {
-        if (!file_exists($path)) {
+        if (!is_file($path) || is_link($path)) {
             return null;
         }
-        $decoded = wireDecodeJSON((string) file_get_contents($path));
+        $size = filesize($path);
+        if ($size === false || $size > self::MAX_SIDECAR_JSON_BYTES) {
+            return null;
+        }
+        $raw = file_get_contents($path);
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+        $decoded = wireDecodeJSON($raw);
         return is_array($decoded) ? $decoded : null;
     }
 
@@ -1751,6 +1864,10 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     protected function writeSidecarJson(string $path, array $data): void
     {
+        if ((bool) $this->wire()->config->demo) {
+            return;
+        }
+
         $json = json_encode($data, JSON_UNESCAPED_UNICODE);
         if (is_string($json)) {
             $this->wire()->files->filePutContents($path, $json, LOCK_EX);
@@ -1778,7 +1895,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     protected function logDebugError(string $context, \Throwable $e): void
     {
-        if ($this->wire()->config->debug) {
+        if ($this->wire()->config->debug && !(bool) $this->wire()->config->demo) {
             $this->wire()->log->error("InterventionImage {$context} Error: " . $e->getMessage());
         }
     }
@@ -1904,7 +2021,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
                 'limit' => $requestedLimit,
             ];
 
-            $this->writeSidecarJson($cachePath, $data);
+            if (!(bool) $this->wire()->config->demo) {
+                $this->writeSidecarJson($cachePath, $data);
+            }
 
             return $data;
         } catch (\Throwable $e) {
@@ -2034,7 +2153,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             }
 
             $cachedHashes[$cacheKey] = $hex;
-            $this->writeSidecarJson($cachePath, $cachedHashes);
+            if (!(bool) $this->wire()->config->demo) {
+                $this->writeSidecarJson($cachePath, $cachedHashes);
+            }
 
             return $hex;
         } catch (\Throwable $e) {
@@ -2132,7 +2253,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
                     ->blur(2)
                     ->encodeUsingFormat(Format::WEBP, quality: 20, strip: true);
 
-                $encoded->save($lqipPath);
+                if (!(bool) $this->wire()->config->demo) {
+                    $encoded->save($lqipPath);
+                }
                 return (string) $encoded->toDataUri();
             } catch (\Throwable $e) {
                 $this->logDebugError('LQIP', $e);
@@ -2213,6 +2336,13 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     public function create(Pageimage|string $source, string $destination, int $width = 0, int $height = 0, array $options = []): Pageimage|EncodedImageInterface
     {
+        if ((bool) $this->wire()->config->demo) {
+            if ($source instanceof Pageimage) {
+                return $source;
+            }
+            throw new \RuntimeException('InterventionImage: Image generation is disabled in demo mode.');
+        }
+
         $filename = ($source instanceof Pageimage) ? $source->filename : $source;
 
         if (!file_exists($filename)) {
@@ -2374,7 +2504,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
                     if ($ref->isInstantiable() && ($ctor === null || ($ctor->isPublic() && $ctor->getNumberOfRequiredParameters() === 0))) {
                         $image->modify($ref->newInstance());
                     }
-                } elseif (is_callable($modifier)) {
+                } elseif ($modifier instanceof \Closure || (is_object($modifier) && is_callable($modifier))) {
                     $result = $modifier($image);
                     if ($result instanceof ImageInterface) {
                         $image = $result;
@@ -2728,6 +2858,7 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
      */
     protected function attrs(array $attributes): string
     {
+        $sanitizer = $this->wire()->sanitizer;
         $attrs = [];
         foreach ($attributes as $key => $value) {
             if ($value === null || $value === false || $value === '') {
@@ -2740,9 +2871,9 @@ class InterventionImage extends WireData implements Module, ConfigurableModule
             }
 
             if (is_array($value)) {
-                $value = implode(' ', array_map(static fn(mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'), $value));
+                $value = implode(' ', array_map(static fn(mixed $v): string => $sanitizer->entities((string) $v), $value));
             } else {
-                $value = htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+                $value = $sanitizer->entities((string) $value);
             }
 
             $attrs[] = $key . '="' . $value . '"';
